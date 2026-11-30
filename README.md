@@ -1,0 +1,103 @@
+# Red Tetris
+
+Phase 0 is the project foundation for the 42/1337 Red Tetris subject, version 5.2. It serves a minimal React SPA and verifies Socket.IO connectivity. It does not yet join rooms, process gameplay events, or run a game. The protocol below is the implementation contract for the next phase, not an API already available on the Phase 0 server.
+
+## Run locally
+
+Use Node.js 22.18+ on the 22 LTS line and npm 10+. From the repository root:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173/practice/Ada`. Vite serves the SPA and proxies `/socket.io` (polling and WebSocket) to Node on port 3000. The page shows the route parameters and transport status only. For a free backend port, use `PORT=3001 npm run dev`; Vite reads the same `PORT`. To change the frontend port, use a separate `npm run dev -w client -- --port 5174` with the server and shared watchers running.
+
+```sh
+npm run build
+npm start
+```
+
+Open `http://localhost:3000/practice/Ada`. Express serves the same HTML for `/` and `/:room/:playerName`, serves Vite's hashed JS/CSS assets from `client/dist`, and leaves `/socket.io` to Socket.IO on the same origin. Build before starting production. Never commit credentials or real `.env` files.
+
+```sh
+npm run typecheck
+npm run lint
+npm test
+npm run test:coverage
+```
+
+Vitest tracks all JS/TS application source under `client/src`, `server/src`, and `shared/src`, including files no test imports. The HTML report is `coverage/index.html`. Phase 0 reports the metrics without enforcing final thresholds; enable gates of 70% statements, functions, and lines, and 50% branches before final evaluation. HTTP and Socket.IO integration tests run on an ephemeral port without a production build.
+
+## Subject requirements and decisions
+
+**Required by v5.2:** JavaScript or TypeScript throughout; a modern browser SPA with functional code (no `this` except custom Error subclasses); pure board/piece logic; Node.js with Socket.IO, server-side `Player`, `Piece`, and `Game` classes, and HTTP serving the built SPA. Use Grid or Flexbox, never tables, Canvas, SVG, or DOM manipulation libraries. Support solo and multiple concurrent rooms, shared piece order and spawn coordinates, constant gravity, deferred locking, opponent names and spectra, penalties, host start/restart and transfer, no late joins, and last-survivor wins. No scoring or bonuses. Meet the four unit-test coverage thresholds above.
+
+**Stack and ownership:** React, Vite, React Router and Hooks (`useReducer` once gameplay state exists) on the client; Express and Socket.IO on one Node HTTP server; npm workspaces and in-memory state. Redux is a subject recommendation, not mandatory. The [official boilerplate](https://github.com/redpelicans/red_tetris_boilerplate) uses legacy Webpack, Babel, Redux and Mocha/nyc. We retain its split development workflow, server-served production build and real socket verification, using Vite and Vitest instead. The subject's `bundle.js` is the browser bundle; Vite names it with a content hash.
+
+**Gameplay conventions chosen for this project:** The subject illustrates the original seven pieces but does not specify a full rotation/kick algorithm, a gravity interval, a randomizer, or disconnect policy. The following decisions are not extra subject requirements:
+
+| Area | Decision |
+| --- | --- |
+| Coordinates | 10 columns by 20 rows. Zero-based `[row][column]`, origin at top left; row increases downward. Cells are `0`, a shape letter for a settled block, or `"penalty"`. Active piece is separate. |
+| Pieces | `I`, `J`, `L`, `O`, `S`, `T`, `Z`. Use the subject's illustrated spawn silhouettes in fixed 4x4 local masks; spawn each shape at mask origin `(column: 3, row: 0)`, rotation `0`. Up rotates clockwise through four quarter-turn indices. Use the half-cell pivot `(1.5, 1.5)` for `I`, a fixed `O`, and `(1, 1)` for the others. No kicks: reject rotations that collide or leave the field. |
+| Gravity and locking | Server ticks at a fixed 500 ms; advance one row when possible. First floor/pile contact arms locking for the next gravity tick. Successful horizontal moves or rotations that lift a piece clear it; grounded adjustments do not reset the deadline. Floor and pile use the same rule. |
+| Input | Left/right move one column, up rotates, down soft-drops one row, and space hard-drops to the lowest legal row. A drop does not lock in the input handler; the same next-tick rule applies. |
+| Sequence | One server-generated round sequence, extended as needed with shuffled seven-piece bags. Each player starts at index `0` and advances independently on spawn. Pass sequence entries to pure engine functions rather than sampling randomness in them. |
+| Penalties | Clear only destructible full lines. When clearing $n$ lines, every other active player receives $\max(0,n-1)$ solid, indestructible bottom lines. Shift their stack and active piece up together; overflow above the board is a top-out. Apply on the server before the next transition. |
+| Spectra | Publish each connected opponent's settled-column heights in real time, including penalties but not the falling piece. Each array has 10 entries, from `0` for empty to `20` for a block at the top. No opponent boards are sent. |
+| Elimination | A blocked spawn or penalty top-out eliminates the player. Solo ends upon elimination. In multiplayer, process transitions in stable join order and finish as soon as one active participant remains; stop remaining transitions for that round. |
+
+The server owns room membership, the round clock and sequence, all transitions, penalties, spectra, elimination and results. `Game` orchestrates players and timers; `Player` owns per-round board/index state; `Piece` wraps the active piece on the server. Keep the transition and spectrum functions deterministic under `server/`, without sockets, timestamps, or mutable inputs. The client renders snapshots and sends keyboard intentions; it neither simulates gravity nor computes game outcomes.
+
+## Shared Socket.IO protocol
+
+Import the contracts from `@red-tetris/shared`. `ClientToServerEvents` and `ServerToClientEvents` type the same events on both sides. Room names and player names are decoded, case-sensitive URL segments, trimmed at admission, 1-32 characters, without slash, backslash, or control characters; reject `.` and `..`. Reserve `assets` and `socket.io` as room names, case-insensitively, for HTTP and Socket.IO routing. `PlayerId` and `RoundId` are opaque server-issued strings. One socket may join at most one room; the server uses that socket's membership, never a caller-supplied player ID, to authorize commands. TypeScript is not wire validation: validate incoming payloads and check that the ack callback exists before executing a command.
+
+### Client to server
+
+| Event | Payload | Success acknowledgement |
+| --- | --- | --- |
+| `room:join` | `{ room, playerName }` | `{ ok: true, player: { id, name }, room: RoomState, result: GameResult \| null }` |
+| `game:start` | None | `{ ok: true, roundId }` |
+| `game:restart` | None | `{ ok: true, roundId }` |
+| `player:action` | `{ roundId, action }`; action is `moveLeft`, `moveRight`, `rotate`, `softDrop` or `hardDrop` | `{ ok: true }` |
+
+Reply exactly once per well-formed request with an ack callback, after validation and acceptance, before sending the resulting snapshots to that client. Rejections use `{ ok: false, error: { code, message } }` and do not mutate state. There is no separate rejection broadcast. Illegal input with no callable ack is ignored. Clients should apply a bounded ack timeout, not retry timed-out commands automatically (a timeout does not prove the command failed), and use authoritative snapshots for reconciliation.
+
+| Error code | Meaning |
+| --- | --- |
+| `INVALID_REQUEST` | Invalid payload shape, names, action, or round ID format. |
+| `ALREADY_JOINED`, `NAME_TAKEN`, `ROUND_RUNNING` | Socket already joined; name already in the room; or room is not accepting new members while playing. |
+| `NOT_JOINED`, `NOT_HOST` | No room membership; or start/restart attempted by a non-host. |
+| `INVALID_PHASE`, `STALE_ROUND` | Command not allowed in the current phase; or action targets a different round. |
+| `PLAYER_ELIMINATED`, `ACTION_BLOCKED` | Eliminated player cannot act; or the requested movement/rotation would be illegal or make no change. |
+
+### Server to client
+
+| Event | Payload and audience |
+| --- | --- |
+| `room:state` | Room-wide `{ room, hostId, players, phase, mode, roundId }`; each player is `{ id, name, status }`, with status `waiting`, `playing`, `eliminated` or `won`. Lobby has null mode and round ID. Emit after membership, host, player status, or phase changes. |
+| `player:state` | Private `{ roundId, playerId, board, activePiece, pieceIndex, status }` at round start and after the player's state changes. The active piece is null or `{ shape, rotation, column, row }`. |
+| `opponents:spectra` | Per recipient `{ roundId, opponents: [{ id, name, heights }] }`; full list excluding self, empty in solo. Emit at start and on spectrum or opponent-list changes, not on falling-piece movement alone. |
+| `game:result` | Room-wide once per finish: `{ roundId, mode: "solo", eliminatedPlayerId }` or `{ roundId, mode: "multiplayer", winner: { id, name } }`. Final snapshots and `room:state` precede this event. |
+
+All messages are complete snapshots of their own payload, not deltas. After start/restart, send `room:state` with the new ID before any private/spectrum snapshots; clients discard round-scoped messages for other IDs and clear old gameplay state on round change. Start/restart use the currently connected members to select solo vs. multiplayer; mode is fixed for that round.
+
+### Lifecycle and disconnection
+
+1. A successful `room:join` creates a lobby if needed. The first player is host. Later joins add waiting players and broadcast updated membership. Names must be unique within the current room.
+2. The host uses `game:start` in a lobby. Existing participants play until elimination or disconnect. New players cannot join a running round, even when someone has left. Eliminated participants stay in the room to see results and can take part next round.
+3. Finishing cancels the round clock and freezes the final state. The room accepts new waiting members again; the join ack includes the retained result, not a previous player's private state. The host uses `game:restart` from `finished` to start a fresh round with new boards, indices, sequence and ID. Active rounds cannot be restarted.
+4. Use native Socket.IO `connect`, `connect_error` and `disconnect` lifecycle events. No separate leave or resume event: going to another room URL requires ending the previous connection. A server-observed disconnect removes membership and counts as a forfeit if playing. Transfer the host to the earliest remaining member, then recompute the result if needed. Delete empty rooms and cancel their timers. An empty room publishes no result.
+5. On reconnect, join using the current URL as a new participant. There is no session recovery or reserved name. The running-round rule still applies. While offline, do not emit/buffer player actions. Wait for a fresh join ack before sending further commands.
+
+## Ownership and next phase
+
+| Workspace | Owner and next task |
+| --- | --- |
+| `server/` | Marouane: write pure transition tests and the deterministic engine, then wrap it in `Player`, `Piece` and `Game` and implement room/round handlers. Server tests live under `server/test/`. |
+| `client/` | Oussama: build the Grid board and spectrum views against typed fixtures, then add the reducer, URL-driven join, keyboard handling and typed socket adapter. Own client and browser tests. |
+| `shared/` | Both developers: review and agree on contract changes before either side relies on them. |
+
+Next phase after review: build the pure engine and a fixture-driven client in parallel, agreed on the contracts above. Integrate authoritative solo play before adding multiplayer penalties, spectra and host/room lifecycle. Leave bonuses out.

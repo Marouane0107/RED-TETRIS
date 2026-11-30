@@ -1,0 +1,28 @@
+{
+  "name": "red-tetris",
+  "private": true,
+  "type": "module",
+  "workspaces": ["client", "server", "shared"],
+  "engines": {
+    "node": "^22.18.0 || ^24.0.0 || >=26.0.0"
+  },
+  "scripts": {
+    "dev": "npm run build -w shared && concurrently --kill-others -n shared,server,client \"npm run dev -w shared\" \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w shared && npm run build -w server && npm run build -w client",
+    "start": "npm run start -w server",
+    "typecheck": "npm run build -w shared && npm run typecheck -w server -w client && tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "npm run build -w shared && vitest run",
+    "test:coverage": "npm run build -w shared && vitest run --coverage"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/node": "^22.0.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.16.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "5.1.2"
+  }
+}
