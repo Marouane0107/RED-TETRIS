@@ -1,6 +1,6 @@
 # Red Tetris
 
-Phase 0 is the project foundation for the 42/1337 Red Tetris subject, version 5.2. It serves a minimal React SPA and verifies Socket.IO connectivity. It does not yet join rooms, process gameplay events, or run a game. The protocol below is the implementation contract for the next phase, not an API already available on the Phase 0 server.
+This project follows the 42/1337 Red Tetris subject, version 5.2. Phase 0 serves a minimal React SPA and verifies Socket.IO connectivity. Phase 1 adds the pure engine, not yet wired to the app. The server does not yet join rooms or process gameplay events; the protocol below is the contract for future integration.
 
 ## Run locally
 
@@ -27,7 +27,7 @@ npm test
 npm run test:coverage
 ```
 
-Vitest tracks all JS/TS application source under `client/src`, `server/src`, and `shared/src`, including files no test imports. The HTML report is `coverage/index.html`. Phase 0 reports the metrics without enforcing final thresholds; enable gates of 70% statements, functions, and lines, and 50% branches before final evaluation. HTTP and Socket.IO integration tests run on an ephemeral port without a production build.
+Vitest tracks all JS/TS application source under `client/src`, `server/src`, and `shared/src`, including files no test imports. The HTML report is `coverage/index.html`. Coverage is reported without enforcing final thresholds; enable gates of 70% statements, functions, and lines, and 50% branches before final evaluation. The Phase 1 engine targets are 90% statements, functions, and lines and 85% branches. HTTP and Socket.IO integration tests run on an ephemeral port without a production build.
 
 ## Subject requirements and decisions
 
@@ -49,6 +49,21 @@ Vitest tracks all JS/TS application source under `client/src`, `server/src`, and
 | Elimination | A blocked spawn or penalty top-out eliminates the player. Solo ends upon elimination. In multiplayer, process transitions in stable join order and finish as soon as one active participant remains; stop remaining transitions for that round. |
 
 The server owns room membership, the round clock and sequence, all transitions, penalties, spectra, elimination and results. `Game` orchestrates players and timers; `Player` owns per-round board/index state; `Piece` wraps the active piece on the server. Keep the transition and spectrum functions deterministic under `server/`, without sockets, timestamps, or mutable inputs. The client renders snapshots and sends keyboard intentions; it neither simulates gravity nor computes game outcomes.
+
+## Pure engine
+
+Import the per-player API from `server/src/engine/index.ts`:
+
+| Operation | Behavior |
+| --- | --- |
+| `createBoard()`, `createGame()` | Create an empty board or an engine state awaiting its first piece. |
+| `spawnPiece(state, shape)` | Accept a caller-selected shape only while awaiting a piece. A blocked spawn enters `gameOver`. The caller owns piece indices and sequence generation. |
+| `applyAction(state, action)` | Apply one legal action. Blocked actions, `O` rotation and hard drop at the lowest legal row return the same state. |
+| `tickGravity(state)` | Advance one row or lock an already grounded piece. Locking places the piece, clears lines, and returns `{ state, clearedLines, penaltyLines }` with the state awaiting the next piece. The caller schedules ticks and distributes outgoing penalties. |
+| `insertPenaltyLines(state, count)` | Shift the settled board and active piece up before appending solid rows. Overflow of either settled or active cells ends the game and retains the shifted final board. Counts above board height top out; nonpositive or noninteger counts are ignored. |
+| `getPieceCells(piece)`, `getSpectrum(board)` | Project occupied cells into board coordinates or measure settled heights from the bottom. |
+
+Only occupied cells must fit inside the board, so an empty part of a piece's mask may extend past an edge. Rotation follows the diagram's occupied cells, not its pivot markers. A legal spawn, move, rotation, or drop that leaves no room below arms the next gravity tick for locking. Moving or rotating into a position with room below disarms it. Hard drop stops at contact and does not bypass this rule. Inputs are read-only; new states may share unchanged rows. The next shape is not spawned implicitly, so the caller must spawn it after processing the lock result.
 
 ## Shared Socket.IO protocol
 
@@ -96,8 +111,8 @@ All messages are complete snapshots of their own payload, not deltas. After star
 
 | Workspace | Owner and next task |
 | --- | --- |
-| `server/` | Marouane: write pure transition tests and the deterministic engine, then wrap it in `Player`, `Piece` and `Game` and implement room/round handlers. Server tests live under `server/test/`. |
+| `server/` | Marouane: the pure engine and its tests are in place. Next, wrap the engine in `Player`, `Piece` and `Game` and implement room/round handlers. Server tests live under `server/test/`. |
 | `client/` | Oussama: build the Grid board and spectrum views against typed fixtures, then add the reducer, URL-driven join, keyboard handling and typed socket adapter. Own client and browser tests. |
 | `shared/` | Both developers: review and agree on contract changes before either side relies on them. |
 
-Next phase after review: build the pure engine and a fixture-driven client in parallel, agreed on the contracts above. Integrate authoritative solo play before adding multiplayer penalties, spectra and host/room lifecycle. Leave bonuses out.
+Next phase after review: integrate authoritative solo play using the engine and a fixture-driven client, then add multiplayer penalties, spectra, and the host/room lifecycle. Leave bonuses out.
