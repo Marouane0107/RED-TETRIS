@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import type { ClientToServerEvents, GameResult, JoinRoomSuccess, PlayerGameState, Reply, RoomState, ServerToClientEvents } from "@red-tetris/shared";
+import type { ClientToServerEvents, GameResult, JoinRoomSuccess, PlayerGameState, Reply, RoomState, ServerToClientEvents, SpectrumState } from "@red-tetris/shared";
 import { io, type Socket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer } from "../src/app.ts";
@@ -117,7 +117,7 @@ describe("authoritative rooms over Socket.IO", () => {
     expect(otherJoin.room.hostId).toBe(other.id);
     expect(await second.timeout(1_000).emitWithAck("game:start")).toMatchObject({ error: { code: "NOT_HOST" } });
     expect(await second.timeout(1_000).emitWithAck("game:restart")).toMatchObject({ error: { code: "NOT_HOST" } });
-    expect(await host.timeout(1_000).emitWithAck("game:start")).toMatchObject({ error: { code: "INVALID_PHASE" } });
+    expect(await host.timeout(1_000).emitWithAck("game:restart")).toMatchObject({ error: { code: "INVALID_PHASE" } });
 
     const transferred = Promise.all([nextRoom(second), nextRoom(third)]);
     await disconnect(host);
@@ -218,7 +218,6 @@ describe("authoritative rooms over Socket.IO", () => {
       .toMatchObject({ error: { code: "PLAYER_ELIMINATED" } });
     const guest = await connect();
     expect((await joinRoom(guest, "solo", "Guest")).result).toEqual(results[0]);
-    expect(await socket.timeout(1_000).emitWithAck("game:restart")).toMatchObject({ error: { code: "INVALID_PHASE" } });
     await disconnect(guest);
 
     const reset = nextPlayer(socket);
@@ -236,5 +235,133 @@ describe("authoritative rooms over Socket.IO", () => {
     expect(await socket.timeout(1_000).emitWithAck("player:action", { roundId, action: "moveRight" }))
       .toMatchObject({ error: { code: "STALE_ROUND" } });
     expect(results).toHaveLength(1);
+  });
+
+  it("synchronizes three players without leaking boards, transfers hosts, and restarts with two", async () => {
+    const [host, second, third, outsider] = await Promise.all([connect(), connect(), connect(), connect()]);
+    await joinRoom(host, "multi", "Ada");
+    await joinRoom(second, "multi", "Grace");
+    await joinRoom(third, "multi", "Lin");
+    await joinRoom(outsider, "other", "Other");
+
+    const nextSpectrum = (socket: Client) => new Promise<SpectrumState>((resolve) => socket.once("opponents:spectra", resolve));
+    const secondId = second.id!;
+    const thirdId = third.id!;
+    const outsiderEvents = vi.fn();
+    outsider.on("opponents:spectra", outsiderEvents).on("player:state", outsiderEvents).on("room:state", outsiderEvents);
+    const ordered: string[] = [];
+    third.on("room:state", (room) => ordered.push(room.phase));
+    const seenPrivate = vi.fn();
+    third.on("player:state", seenPrivate);
+
+    const initial = Promise.all([host, second, third].map(nextPlayer));
+    const initialSpectra = nextSpectrum(third);
+    const start = await host.timeout(1_000).emitWithAck("game:start");
+    if (!start.ok) throw new Error(start.error.message);
+    const { roundId } = start;
+    const snapshots = await initial;
+    expect(snapshots.map((state) => state.playerId)).toEqual([host.id, secondId, thirdId]);
+    for (const state of snapshots) expect(state).toMatchObject({ roundId, pieceIndex: 0, activePiece: snapshots[0]?.activePiece });
+    expect(await initialSpectra).toEqual({ roundId, opponents: [
+      { id: host.id, name: "Ada", heights: Array(10).fill(0) },
+      { id: secondId, name: "Grace", heights: Array(10).fill(0) },
+    ] });
+    expect(ordered.at(-1)).toBe("running");
+    expect(await host.timeout(1_000).emitWithAck("game:start")).toMatchObject({ error: { code: "INVALID_PHASE" } });
+    const late = await connect();
+    expect(await late.timeout(1_000).emitWithAck("room:join", { room: "multi", playerName: "Late" }))
+      .toMatchObject({ error: { code: "ROUND_RUNNING" } });
+
+    const spectraCount = vi.fn();
+    third.on("opponents:spectra", spectraCount);
+    const beforeLock = nextPlayer(host);
+    expect(await host.timeout(1_000).emitWithAck("player:action", { roundId, action: "hardDrop" })).toEqual({ ok: true });
+    expect((await beforeLock).board.flat().every((cell) => cell === 0)).toBe(true);
+    const afterLock = Promise.all([host, second, third].map(nextPlayer));
+    const updatedSpectrum = nextSpectrum(third);
+    vi.advanceTimersByTime(500);
+    expect((await afterLock).map(({ pieceIndex }) => pieceIndex)).toEqual([1, 0, 0]);
+    expect(await updatedSpectrum).toEqual({ roundId, opponents: [
+      { id: host.id, name: "Ada", heights: [0, 0, 0, 1, 1, 1, 1, 0, 0, 0] },
+      { id: secondId, name: "Grace", heights: Array(10).fill(0) },
+    ] });
+    expect(spectraCount).toHaveBeenCalledTimes(1);
+
+    const afterForfeit = nextRoom(third);
+    const withoutHost = nextSpectrum(third);
+    await disconnect(host);
+    expect(await afterForfeit).toMatchObject({ phase: "running", hostId: secondId });
+    expect((await withoutHost).opponents.map(({ id }) => id)).toEqual([secondId]);
+    expect(vi.getTimerCount()).toBe(1);
+    const finalPlayer = nextPlayer(third);
+    const finalRoom = nextRoom(third);
+    const result = new Promise<GameResult>((resolve) => third.once("game:result", resolve));
+    await disconnect(second);
+    expect(await finalPlayer).toMatchObject({ status: "won", activePiece: null });
+    expect(await finalRoom).toMatchObject({ phase: "finished", mode: "multiplayer", hostId: thirdId });
+    const winner = { roundId, mode: "multiplayer", winner: { id: thirdId, name: "Lin" } };
+    expect(await result).toEqual(winner);
+    expect(vi.getTimerCount()).toBe(0);
+    expect((await joinRoom(late, "multi", "Late")).result).toEqual(winner);
+
+    const freshBoards = Promise.all([third, late].map(nextPlayer));
+    const restart = await third.timeout(1_000).emitWithAck("game:restart");
+    if (!restart.ok) throw new Error(restart.error.message);
+    expect(restart.roundId).not.toBe(roundId);
+    for (const state of await freshBoards) {
+      expect(state).toMatchObject({ roundId: restart.roundId, pieceIndex: 0, status: "playing", activePiece: snapshots[0]?.activePiece });
+      expect(state.board.flat().every((cell) => cell === 0)).toBe(true);
+    }
+    expect(await third.timeout(1_000).emitWithAck("player:action", { roundId, action: "hardDrop" }))
+      .toMatchObject({ error: { code: "STALE_ROUND" } });
+    expect(seenPrivate.mock.calls.every(([state]) => state.playerId === thirdId)).toBe(true);
+    expect(outsiderEvents).not.toHaveBeenCalled();
+  });
+
+  it("delivers a penalty and updated spectra after a two-line clear earned through socket actions", async () => {
+    const [host, opponent] = await Promise.all([connect(), connect()]);
+    await joinRoom(host, "penalties", "Ada");
+    await joinRoom(opponent, "penalties", "Grace");
+    const initial = Promise.all([nextPlayer(host), nextPlayer(opponent)]);
+    const start = await host.timeout(1_000).emitWithAck("game:start");
+    if (!start.ok) throw new Error(start.error.message);
+    const { roundId } = start;
+
+    const placements = [
+      ["I", []],
+      ["J", []],
+      ["L", Array(3).fill("moveLeft")],
+      ["O", Array(4).fill("moveRight")],
+      ["S", Array(3).fill("moveLeft")],
+      ["T", ["rotate", "rotate", "rotate", "moveRight", "moveRight", "moveRight"]],
+    ] as const satisfies readonly (readonly [string, readonly Parameters<ClientToServerEvents["player:action"]>[0]["action"][]])[];
+
+    let [source, recipient] = await initial;
+    let spectrum: SpectrumState | undefined;
+    for (const [shape, actions] of placements) {
+      expect(source.activePiece?.shape).toBe(shape);
+      for (const action of [...actions, "hardDrop"] as const) {
+        const snapshot = nextPlayer(host);
+        expect(await host.timeout(1_000).emitWithAck("player:action", { roundId, action })).toEqual({ ok: true });
+        await snapshot;
+      }
+      const updates = Promise.all([nextPlayer(host), nextPlayer(opponent)]);
+      const nextSpectrum = new Promise<SpectrumState>((resolve) => host.once("opponents:spectra", resolve));
+      vi.advanceTimersByTime(500);
+      [source, recipient] = await updates;
+      spectrum = await nextSpectrum;
+      if (shape !== "T") expect(recipient.board.flat().every((cell) => cell === 0)).toBe(true);
+    }
+
+    expect(source.pieceIndex).toBe(6);
+    expect(source.board.flat()).not.toContain("penalty");
+    expect(recipient.pieceIndex).toBe(0);
+    expect(recipient.board.slice(0, -1).flat().every((cell) => cell === 0)).toBe(true);
+    expect(recipient.board.at(-1)).toEqual(Array(10).fill("penalty"));
+    expect(spectrum).toEqual({ roundId, opponents: [{ id: opponent.id, name: "Grace", heights: Array(10).fill(1) }] });
+
+    const next = nextPlayer(opponent);
+    vi.advanceTimersByTime(500);
+    expect((await next).board).toEqual(recipient.board);
   });
 });

@@ -1,5 +1,5 @@
 import type { PlayerAction, PlayerGameState, PlayerIdentity, RoomName, RoundId } from "@red-tetris/shared";
-import { applyAction, createGame, spawnPiece, tickGravity, type EngineState } from "./engine/index.ts";
+import { applyAction, createGame, insertPenaltyLines, spawnPiece, tickGravity, type EngineState } from "./engine/index.ts";
 import type { PieceAt } from "./piece.ts";
 
 export class Player {
@@ -26,17 +26,23 @@ export class Player {
     return true;
   }
 
-  tick(pieceAt: PieceAt): void {
+  tick(pieceAt: PieceAt): number {
     const round = this.#round;
-    if (!round || round.state.status !== "falling") return;
+    if (!round || round.state.status !== "falling") return 0;
 
-    const { state } = tickGravity(round.state);
+    const { state, penaltyLines } = tickGravity(round.state);
     round.state = state;
     if (state.status === "awaitingPiece") {
       const nextIndex = round.pieceIndex + 1;
       round.state = spawnPiece(state, pieceAt(nextIndex).initial.shape);
       if (round.state.status === "falling") round.pieceIndex = nextIndex;
     }
+    return penaltyLines;
+  }
+
+  penalize(count: number): void {
+    const round = this.#round;
+    if (round?.state.status === "falling") round.state = insertPenaltyLines(round.state, count);
   }
 
   snapshot(): (PlayerGameState & { status: "playing" | "eliminated" }) | null {
