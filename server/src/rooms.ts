@@ -57,6 +57,7 @@ export function registerRooms(io: GameServer, random = Math.random): void {
   const output: GameOutput = {
     room: (recipients, state) => io.to(recipients).emit("room:state", state),
     player: (state) => io.to(state.playerId).emit("player:state", state),
+    spectra: (recipient, state) => io.to(recipient).emit("opponents:spectra", state),
     result: (recipients, result) => io.to(recipients).emit("game:result", result),
   };
 
@@ -76,7 +77,10 @@ export function registerRooms(io: GameServer, random = Math.random): void {
         membership = game;
       }
       ack(reply);
-      if (reply.ok) game.publishRoom();
+      if (reply.ok) {
+        game.publishRoom();
+        game.publishSpectra(socket.id);
+      }
     }));
 
     const begin = (phase: "lobby" | "finished") => receive(0, (_payload, ack) => {
@@ -85,7 +89,8 @@ export function registerRooms(io: GameServer, random = Math.random): void {
       ack(reply);
       if (reply.ok) {
         membership.publishRoom();
-        membership.publishPlayer(socket.id);
+        membership.publishPlayers();
+        membership.publishSpectra();
       }
     });
 

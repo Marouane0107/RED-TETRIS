@@ -1,19 +1,26 @@
 import { randomUUID } from "node:crypto";
 import type {
-  GameResult, JoinRoomSuccess, PlayerActionRequest, PlayerGameState, Reply, RequestErrorCode, RoomName, RoomState, RoundId,
+  GameResult, JoinRoomSuccess, PlayerActionRequest, PlayerGameState, Reply, RequestErrorCode, RoomMode, RoomName, RoomState, RoundId, SpectrumState,
 } from "@red-tetris/shared";
+import { getSpectrum } from "./engine/index.ts";
 import { createPieceSequence, type PieceAt } from "./piece.ts";
 import { Player } from "./player.ts";
 
 const GRAVITY_MS = 500;
 
-type SoloResult = Extract<GameResult, { mode: "solo" }>;
-type RunningRound = { readonly phase: "running"; readonly id: RoundId; readonly pieceAt: PieceAt };
-type Round = RunningRound | { readonly phase: "finished"; readonly result: SoloResult };
+type RunningRound = {
+  readonly phase: "running";
+  readonly id: RoundId;
+  readonly mode: RoomMode;
+  readonly participants: readonly string[];
+  readonly pieceAt: PieceAt;
+};
+type Round = RunningRound | { readonly phase: "finished"; readonly result: GameResult };
 
 export interface GameOutput {
   room: (recipients: string[], state: RoomState) => void;
   player: (state: PlayerGameState) => void;
+  spectra: (recipient: string, state: SpectrumState) => void;
   result: (recipients: string[], result: GameResult) => void;
 }
 
@@ -56,9 +63,14 @@ export class Game {
     if (this.empty) {
       this.#stopGravity();
       this.#round = null;
-    } else {
-      this.publishRoom();
+      return;
     }
+    if (this.#round?.phase === "running" && this.#checkWinner(this.#round)) {
+      this.#publishFinish();
+      return;
+    }
+    this.publishRoom();
+    this.publishSpectra();
   }
 
   begin(socketId: string, expectedPhase: "lobby" | "finished"): Reply<{ roundId: RoundId }> {
@@ -68,12 +80,16 @@ export class Game {
     if ((this.#round?.phase ?? "lobby") !== expectedPhase) {
       return reject("INVALID_PHASE", "This command is not available in the current room phase.");
     }
-    if (this.#players.size !== 1) return reject("INVALID_PHASE", "Only solo rounds are available in this phase.");
-
-    const round: RunningRound = { phase: "running", id: randomUUID(), pieceAt: createPieceSequence(this.#random) };
-    player.reset(round.id, round.pieceAt);
+    const round: RunningRound = {
+      phase: "running",
+      id: randomUUID(),
+      mode: this.#players.size === 1 ? "solo" : "multiplayer",
+      participants: [...this.#players.keys()],
+      pieceAt: createPieceSequence(this.#random),
+    };
+    for (const participant of this.#players.values()) participant.reset(round.id, round.pieceAt);
     this.#round = round;
-    this.#timer = setInterval(() => this.#tick(round, player), GRAVITY_MS);
+    this.#timer = setInterval(() => this.#tick(round), GRAVITY_MS);
     return { ok: true, roundId: round.id };
   }
 
@@ -95,12 +111,13 @@ export class Game {
       hostId: this.#hostId(),
       players: Array.from(this.#players.values(), (player) => ({
         ...player.identity,
-        status: player.snapshot()?.status ?? "waiting" as const,
+        status: this.#playerSnapshot(player)?.status ?? "waiting" as const,
       })),
     };
     if (!this.#round) return { ...common, phase: "lobby", mode: null, roundId: null };
     const roundId = this.#round.phase === "running" ? this.#round.id : this.#round.result.roundId;
-    return { ...common, phase: this.#round.phase, mode: "solo", roundId };
+    const mode = this.#round.phase === "running" ? this.#round.mode : this.#round.result.mode;
+    return { ...common, phase: this.#round.phase, mode, roundId };
   }
 
   publishRoom(): void {
@@ -108,29 +125,117 @@ export class Game {
   }
 
   publishPlayer(socketId: string): void {
-    const state = this.#players.get(socketId)?.snapshot();
+    const player = this.#players.get(socketId);
+    const state = player && this.#playerSnapshot(player);
     if (state) this.#output.player(state);
+  }
+
+  publishPlayers(): void {
+    for (const socketId of this.#players.keys()) this.publishPlayer(socketId);
+  }
+
+  publishSpectra(recipient?: string): void {
+    const round = this.#round;
+    if (!round) return;
+    const roundId = round.phase === "running" ? round.id : round.result.roundId;
+    const mode = round.phase === "running" ? round.mode : round.result.mode;
+    const opponents = mode === "solo" ? [] : Array.from(this.#players.values()).flatMap((player) => {
+      const state = player.snapshot();
+      return state?.roundId === roundId ? [{ ...player.identity, heights: getSpectrum(state.board) }] : [];
+    });
+    for (const socketId of recipient === undefined ? this.#players.keys() : [recipient]) {
+      this.#output.spectra(socketId, { roundId, opponents: opponents.filter(({ id }) => id !== socketId) });
+    }
+  }
+
+  #playerSnapshot(player: Player): PlayerGameState | null {
+    const state = player.snapshot();
+    if (this.#round?.phase !== "finished" || !state) return state;
+    const { result } = this.#round;
+    return result.mode === "multiplayer" && result.winner.id === state.playerId
+      ? { ...state, status: "won", activePiece: null }
+      : state;
   }
 
   #hostId(): string {
     return this.#players.keys().next().value!;
   }
 
-  #tick(round: RunningRound, player: Player): void {
+  #tick(round: RunningRound): void {
     if (this.#round !== round) return;
 
-    player.tick(round.pieceAt);
-    const state = player.snapshot()!;
-    if (state.status === "eliminated") {
-      const result: SoloResult = { roundId: round.id, mode: "solo", eliminatedPlayerId: player.identity.id };
-      this.#stopGravity();
-      this.#round = { phase: "finished", result };
-      this.#output.player(state);
-      this.publishRoom();
-      this.#output.result([...this.#players.keys()], result);
-    } else {
-      this.#output.player(state);
+    const updated = new Set<string>();
+    let boardChanged = false;
+    let eliminated = false;
+    for (const socketId of round.participants) {
+      const player = this.#players.get(socketId);
+      const before = player?.snapshot();
+      if (!player || before?.status !== "playing") continue;
+
+      const penalties = player.tick(round.pieceAt);
+      const after = player.snapshot()!;
+      updated.add(socketId);
+      boardChanged ||= after.board !== before.board;
+      if (after.status === "eliminated") {
+        eliminated = true;
+        if (round.mode === "solo") {
+          this.#finish({ roundId: round.id, mode: "solo", eliminatedPlayerId: socketId });
+          return;
+        }
+        if (this.#checkWinner(round)) break;
+      }
+
+      if (round.mode !== "multiplayer" || penalties === 0) continue;
+      for (const opponentId of round.participants) {
+        if (opponentId === socketId) continue;
+        const opponent = this.#players.get(opponentId);
+        if (!opponent || opponent.snapshot()?.status !== "playing") continue;
+        opponent.penalize(penalties);
+        updated.add(opponentId);
+        boardChanged = true;
+        if (opponent.snapshot()?.status === "eliminated") {
+          eliminated = true;
+          if (this.#checkWinner(round)) break;
+        }
+      }
+      if (this.#round !== round) break;
     }
+
+    if (this.#round !== round) {
+      this.#publishFinish();
+      return;
+    }
+    for (const socketId of updated) this.publishPlayer(socketId);
+    if (eliminated) this.publishRoom();
+    if (boardChanged || eliminated) this.publishSpectra();
+  }
+
+  #checkWinner(round: RunningRound): boolean {
+    if (round.mode !== "multiplayer") return false;
+
+    const survivors = Array.from(this.#players.values()).filter((player) => player.snapshot()?.status === "playing");
+    if (survivors.length !== 1) return false;
+
+    this.#end({ roundId: round.id, mode: "multiplayer", winner: survivors[0]!.identity });
+    return true;
+  }
+
+  #end(result: GameResult): void {
+    this.#stopGravity();
+    this.#round = { phase: "finished", result };
+  }
+
+  #finish(result: GameResult): void {
+    this.#end(result);
+    this.#publishFinish();
+  }
+
+  #publishFinish(): void {
+    if (this.#round?.phase !== "finished") return;
+    this.publishPlayers();
+    this.publishRoom();
+    this.publishSpectra();
+    this.#output.result([...this.#players.keys()], this.#round.result);
   }
 
   #stopGravity(): void {

@@ -1,5 +1,6 @@
-import { TETRIMINOS, type GameResult, type PlayerGameState } from "@red-tetris/shared";
+import { TETRIMINOS, type Board, type GameResult, type PlayerAction, type PlayerGameState } from "@red-tetris/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as engine from "../src/engine/index.ts";
 import { Game } from "../src/game.ts";
 import { createPieceSequence, Piece } from "../src/piece.ts";
 import { Player } from "../src/player.ts";
@@ -70,7 +71,7 @@ describe("Game", () => {
     const results: GameResult[] = [];
     const random = vi.fn(() => 0.99);
     const game = new Game("practice", {
-      room: vi.fn(), player: (state) => players.push(state), result: (_recipients, result) => results.push(result),
+      room: vi.fn(), player: (state) => players.push(state), spectra: vi.fn(), result: (_recipients, result) => results.push(result),
     }, random);
     game.join("solo", "Ada");
     const start = game.begin("solo", "lobby");
@@ -117,6 +118,119 @@ describe("Game", () => {
     expect(players).toHaveLength(published);
     game.remove("solo");
     expect(game.empty).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("starts both players at the same index and ends on a host forfeit", () => {
+    vi.useFakeTimers();
+    const player = vi.fn<(state: PlayerGameState) => void>();
+    const result = vi.fn();
+    const game = new Game("pair", { room: vi.fn(), player, spectra: vi.fn(), result }, () => 0.99);
+    game.join("host", "Ada");
+    game.join("guest", "Grace");
+    const started = game.begin("host", "lobby");
+    if (!started.ok) throw new Error(started.error.message);
+    game.publishPlayers();
+    expect(player.mock.calls.map(([state]) => state.activePiece)).toEqual(Array(2).fill({ shape: "I", row: 0, column: 3, rotation: 0 }));
+    game.remove("host");
+    expect(game.roomSnapshot()).toMatchObject({ hostId: "guest", mode: "multiplayer", phase: "finished" });
+    expect(player).toHaveBeenLastCalledWith(expect.objectContaining({ playerId: "guest", status: "won", activePiece: null }));
+    expect(result).toHaveBeenCalledExactlyOnceWith(["guest"], { roundId: started.roundId, mode: "multiplayer", winner: { id: "guest", name: "Grace" } });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  function multiplayer(boards: readonly Board[]) {
+    const createGame = engine.createGame;
+    const seeded = vi.spyOn(engine, "createGame");
+    for (const board of boards) seeded.mockImplementationOnce(() => ({ ...createGame(), board }));
+
+    const states = new Map<string, PlayerGameState>();
+    const result = vi.fn();
+    const spectra = vi.fn();
+    const game = new Game("multi", { room: vi.fn(), player: (state) => states.set(state.playerId, state), spectra, result }, () => 0.99);
+    const members = ["first", "second", "third"].slice(0, boards.length);
+    for (const id of members) game.join(id, id);
+    const start = game.begin("first", "lobby");
+    if (!start.ok) throw new Error(start.error.message);
+    const { roundId } = start;
+    game.publishPlayers();
+    seeded.mockRestore();
+
+    const act = (id: string, ...actions: PlayerAction[]) => {
+      for (const action of actions) expect(game.act(id, { roundId, action })).toEqual({ ok: true });
+    };
+    return { game, states, result, spectra, roundId, act };
+  }
+
+  function clearFixture(count: number): Board {
+    return engine.createBoard().map((line, row) => row < 20 - count ? line : line.map((_, column) => column === 5 ? 0 : "J"));
+  }
+
+  it.each([1, 2, 3, 4])("fans out the penalty for a %i-line clear exactly once, without penalizing the source", (count) => {
+    vi.useFakeTimers();
+    const { game, states, spectra, result, act } = multiplayer([clearFixture(count), engine.createBoard(), engine.createBoard()]);
+    act("first", "rotate", "hardDrop");
+    act("second", "softDrop", "softDrop", "softDrop");
+    act("third", "hardDrop");
+    vi.advanceTimersByTime(500);
+
+    const penalties = (id: string) => states.get(id)?.board.filter((row) => row.every((cell) => cell === "penalty"));
+    expect(penalties("first")).toHaveLength(0);
+    expect(states.get("first")?.board.flat().filter((cell) => cell !== 0)).toHaveLength(4 - count);
+    for (const id of ["second", "third"]) expect(penalties(id)).toHaveLength(count - 1);
+    expect(states.get("second")).toMatchObject({ pieceIndex: 0, activePiece: { row: 5 - count } });
+    expect(states.get("third")).toMatchObject({ pieceIndex: 1, activePiece: { row: 0 } });
+    expect(states.get("third")?.board[20 - count]?.slice(3, 7)).toEqual(Array(4).fill("I"));
+    expect(spectra).toHaveBeenCalledWith("first", expect.objectContaining({ opponents: [
+      { id: "second", name: "second", heights: Array(10).fill(count - 1) },
+      { id: "third", name: "third", heights: [count - 1, count - 1, count - 1, count, count, count, count, count - 1, count - 1, count - 1] },
+    ] }));
+    vi.advanceTimersByTime(500);
+    for (const id of ["second", "third"]) expect(penalties(id)).toHaveLength(count - 1);
+    expect(result).not.toHaveBeenCalled();
+    for (const id of ["first", "second", "third"]) game.remove(id);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("skips the pending lock of a player knocked out by an earlier clear in the same tick", () => {
+    vi.useFakeTimers();
+    const threatened = clearFixture(4).map((line, row) => row === 0 ? line.map((_, column) => column === 0 ? "T" as const : 0) : line);
+    const { game, states, result, roundId, act } = multiplayer([clearFixture(4), threatened, engine.createBoard()]);
+    act("first", "rotate", "hardDrop");
+    act("second", "rotate", "hardDrop");
+    act("third", "softDrop", "softDrop", "softDrop");
+    vi.advanceTimersByTime(500);
+    expect(states.get("second")).toMatchObject({ status: "eliminated", activePiece: null, pieceIndex: 0 });
+    expect(states.get("second")?.board.slice(-3)).toEqual(Array(3).fill(Array(10).fill("penalty")));
+    expect(states.get("third")).toMatchObject({ status: "playing", activePiece: { row: 1 } });
+    expect(result).not.toHaveBeenCalled();
+    expect(game.act("second", { roundId, action: "hardDrop" })).toMatchObject({ error: { code: "PLAYER_ELIMINATED" } });
+    const eliminated = states.get("second");
+    vi.advanceTimersByTime(500);
+    expect(states.get("second")).toBe(eliminated);
+    game.remove("third");
+    expect(result).toHaveBeenCalledExactlyOnceWith(["first", "second"], {
+      mode: "multiplayer", roundId, winner: { id: "first", name: "first" },
+    });
+    game.remove("first");
+    expect(game.roomSnapshot()).toMatchObject({ hostId: "second", phase: "finished" });
+    expect(result).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("resolves two would-be same-tick spawn knockouts in join order, without inventing a draw", () => {
+    vi.useFakeTimers();
+    const board = engine.createBoard().map((line, row) => row === 0 ? line.map((_, column) => column === 3 ? "T" as const : 0) : line);
+    const { game, states, result, roundId, act } = multiplayer([board, board]);
+    act("first", "hardDrop");
+    act("second", "hardDrop");
+    vi.advanceTimersByTime(500);
+    expect(states.get("first")).toMatchObject({ status: "eliminated", activePiece: null });
+    expect(states.get("second")).toMatchObject({ status: "won", board, pieceIndex: 0, activePiece: null });
+    expect(result).toHaveBeenCalledExactlyOnceWith(["first", "second"], {
+      mode: "multiplayer", roundId, winner: { id: "second", name: "second" },
+    });
+    expect(game.act("second", { roundId, action: "hardDrop" })).toMatchObject({ error: { code: "INVALID_PHASE" } });
     expect(vi.getTimerCount()).toBe(0);
   });
 });
