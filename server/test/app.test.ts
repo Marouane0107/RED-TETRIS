@@ -64,6 +64,13 @@ describe("HTTP and Socket.IO foundation", () => {
         socket.connect();
       });
       expect(socket.connected).toBe(true);
+      const joined = await socket.timeout(1_000).emitWithAck("room:join", { room: "practice", playerName: "Ada" });
+      expect(joined).toMatchObject({
+        ok: true,
+        player: { name: "Ada" },
+        room: { room: "practice", phase: "lobby" },
+        result: null,
+      });
     } finally {
       socket.disconnect();
     }
