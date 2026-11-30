@@ -1,6 +1,6 @@
 # Red Tetris
 
-This project follows the 42/1337 Red Tetris subject, version 5.2. Phase 0 serves a minimal React SPA and verifies Socket.IO connectivity. Phase 1 adds the pure engine, not yet wired to the app. The server does not yet join rooms or process gameplay events; the protocol below is the contract for future integration.
+This project follows the 42/1337 Red Tetris subject, version 5.2. Phase 2 implements rooms and authoritative solo rounds over Socket.IO using the Phase 1 engine. The Phase 0 browser page still shows connectivity only. Multiplayer gameplay is not available yet.
 
 ## Run locally
 
@@ -48,7 +48,7 @@ Vitest tracks all JS/TS application source under `client/src`, `server/src`, and
 | Spectra | Publish each connected opponent's settled-column heights in real time, including penalties but not the falling piece. Each array has 10 entries, from `0` for empty to `20` for a block at the top. No opponent boards are sent. |
 | Elimination | A blocked spawn or penalty top-out eliminates the player. Solo ends upon elimination. In multiplayer, process transitions in stable join order and finish as soon as one active participant remains; stop remaining transitions for that round. |
 
-The server owns room membership, the round clock and sequence, all transitions, penalties, spectra, elimination and results. `Game` orchestrates players and timers; `Player` owns per-round board/index state; `Piece` wraps the active piece on the server. Keep the transition and spectrum functions deterministic under `server/`, without sockets, timestamps, or mutable inputs. The client renders snapshots and sends keyboard intentions; it neither simulates gravity nor computes game outcomes.
+The server owns room membership, the round clock and sequence, all transitions, penalties, spectra, elimination and results. `Game` owns the round, shared sequence, and timer; `Player` binds a socket to a room and owns per-round board/index state; `Piece` provides immutable spawn data from the engine. Keep the transition and spectrum functions deterministic under `server/`, without sockets, timestamps, or mutable inputs. The client renders snapshots and sends keyboard intentions; it neither simulates gravity nor computes game outcomes.
 
 ## Pure engine
 
@@ -97,7 +97,9 @@ Reply exactly once per well-formed request with an ack callback, after validatio
 | `opponents:spectra` | Per recipient `{ roundId, opponents: [{ id, name, heights }] }`; full list excluding self, empty in solo. Emit at start and on spectrum or opponent-list changes, not on falling-piece movement alone. |
 | `game:result` | Room-wide once per finish: `{ roundId, mode: "solo", eliminatedPlayerId }` or `{ roundId, mode: "multiplayer", winner: { id, name } }`. Final snapshots and `room:state` precede this event. |
 
-All messages are complete snapshots of their own payload, not deltas. After start/restart, send `room:state` with the new ID before any private/spectrum snapshots; clients discard round-scoped messages for other IDs and clear old gameplay state on round change. Start/restart use the currently connected members to select solo vs. multiplayer; mode is fixed for that round.
+All messages are complete snapshots of their own payload, not deltas. After start/restart, `room:state` carries the new ID before any private snapshots; clients discard round-scoped messages for other IDs and clear old gameplay state on round change. `pieceIndex` is zero-based and advances after a successful spawn, not when the player drops a piece. The final snapshot has no active piece and retains the last successful index.
+
+Phase 2 handles all four client commands and emits `room:state`, `player:state`, and solo `game:result`. Start/restart require exactly one connected member; a room with more members stays in its current phase and gets `INVALID_PHASE`. Do not wait for `opponents:spectra`: it is not emitted yet. The reserved multiplayer event payloads and final mode selection stay in the shared contract for the next phase.
 
 ### Lifecycle and disconnection
 
@@ -107,12 +109,20 @@ All messages are complete snapshots of their own payload, not deltas. After star
 4. Use native Socket.IO `connect`, `connect_error` and `disconnect` lifecycle events. No separate leave or resume event: going to another room URL requires ending the previous connection. A server-observed disconnect removes membership and counts as a forfeit if playing. Transfer the host to the earliest remaining member, then recompute the result if needed. Delete empty rooms and cancel their timers. An empty room publishes no result.
 5. On reconnect, join using the current URL as a new participant. There is no session recovery or reserved name. The running-round rule still applies. While offline, do not emit/buffer player actions. Wait for a fresh join ack before sending further commands.
 
+## Connect the solo client
+
+1. Run `npm run dev` from the root and open a fresh URL such as `/practice/Ada`. Use the same-origin Socket.IO connection (`io()`); Vite already proxies `/socket.io` to Node. Use `Socket<ServerToClientEvents, ClientToServerEvents>` for the client.
+2. Register `room:state`, `player:state`, and `game:result` listeners before connecting. On each `connect`, send `room:join` with decoded `{ room, playerName }` from the URL. Use `socket.timeout(2000).emitWithAck(...)` and handle `{ ok: false, error }` separately from transport timeouts. On success, initialize identity, room state, and the optional retained result from the ack.
+3. Enable start only in `lobby` and restart only in `finished`, when the local player is host and `players.length === 1`. Send `game:start` or `game:restart` without a payload. Let `room:state` establish the current round ID and reset the prior result and board when it changes.
+4. Render the private `player:state` snapshot for the current round and local ID. While connected, joined, and playing, emit `player:action` with the current `roundId` and `moveLeft`, `moveRight`, `rotate`, `softDrop`, or `hardDrop` for Left, Right, Up, Down, or Space. Do not simulate gravity, predict the board, or buffer offline inputs. `ACTION_BLOCKED` is a normal response at boundaries.
+5. On a matching `game:result`, show the solo result and keep the final board. On disconnect, disable commands and discard membership; rejoin after reconnect. Do not subscribe to a gameplay dependency on spectra, and do not expose a multiplayer start control yet.
+
 ## Ownership and next phase
 
 | Workspace | Owner and next task |
 | --- | --- |
-| `server/` | Marouane: the pure engine and its tests are in place. Next, wrap the engine in `Player`, `Piece` and `Game` and implement room/round handlers. Server tests live under `server/test/`. |
-| `client/` | Oussama: build the Grid board and spectrum views against typed fixtures, then add the reducer, URL-driven join, keyboard handling and typed socket adapter. Own client and browser tests. |
+| `server/` | Marouane: pure engine, room handlers, and authoritative solo rounds. Next, extend round orchestration to multiplayer. Server tests live under `server/test/`. |
+| `client/` | Oussama: integrate the Grid board, reducer, URL-driven join, keyboard handling, and typed socket adapter using the solo flow above. Own client and browser tests. |
 | `shared/` | Both developers: review and agree on contract changes before either side relies on them. |
 
-Next phase after review: integrate authoritative solo play using the engine and a fixture-driven client, then add multiplayer penalties, spectra, and the host/room lifecycle. Leave bonuses out.
+Next phase after review: start multi-member rounds with the existing shared sequence, route penalties and spectra, and implement last-survivor results and in-round forfeits. Leave bonuses out.

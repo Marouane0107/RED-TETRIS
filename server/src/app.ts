@@ -4,10 +4,11 @@ import { fileURLToPath } from "node:url";
 import type { ClientToServerEvents, ServerToClientEvents } from "@red-tetris/shared";
 import express from "express";
 import { Server } from "socket.io";
+import { registerRooms } from "./rooms.ts";
 
 const clientDist = fileURLToPath(new URL("../../client/dist/", import.meta.url));
 
-export function createServer(staticDirectory = clientDist) {
+export function createServer(staticDirectory = clientDist, random = Math.random) {
   const app = express();
 
   app.use(express.static(staticDirectory, { index: false }));
@@ -22,6 +23,7 @@ export function createServer(staticDirectory = clientDist) {
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
     serveClient: false,
   });
+  registerRooms(io, random);
 
   return { httpServer, io };
 }
