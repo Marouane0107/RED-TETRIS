@@ -15,6 +15,11 @@
     "test": "npm run build -w shared && vitest run",
     "test:coverage": "npm run build -w shared && vitest run --coverage"
   },
+  "overrides": {
+    "engine.io-client@6.6.8": {
+      "ws": "8.23.1"
+    }
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
     "@types/node": "^22.0.0",
