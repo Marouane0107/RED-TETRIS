@@ -1,0 +1,276 @@
+:root {
+  color: #1f2328;
+  background: #f4f2ee;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.45;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-block-size: 100vh;
+}
+
+h1,
+h2,
+p,
+dl,
+dd {
+  margin: 0;
+}
+
+.entry-shell {
+  min-block-size: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+
+.entry-card {
+  width: min(100%, 26rem);
+  display: grid;
+  gap: 1rem;
+  padding: 1.75rem;
+  background: #ffffff;
+  border: 1px solid #d8d3ca;
+  border-radius: 0.75rem;
+}
+
+.entry-card h1 {
+  color: #a11c2e;
+  font-size: 1.75rem;
+}
+
+.entry-subtitle,
+.panel-note,
+.placeholder-note {
+  color: #57534e;
+  font-size: 0.95rem;
+}
+
+.entry-form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.field input {
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  border: 1px solid #c7c1b8;
+  border-radius: 0.45rem;
+  background: #faf9f7;
+}
+
+.form-error,
+.error-banner {
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.45rem;
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  font-size: 0.9rem;
+}
+
+.primary-button,
+.primary-link,
+.controls-row button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0.65rem 1rem;
+  border-radius: 0.45rem;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary-button,
+.primary-link {
+  border: none;
+  background: #a11c2e;
+  color: #ffffff;
+}
+
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.controls-row button {
+  flex: 1 1 8rem;
+  border: 1px solid #c7c1b8;
+  background: #f5f4f0;
+  color: #57534e;
+}
+
+.controls-row button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.room-shell {
+  max-inline-size: 64rem;
+  margin-inline: auto;
+  padding: 1.25rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.room-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem 1.1rem;
+  background: #ffffff;
+  border: 1px solid #d8d3ca;
+  border-radius: 0.75rem;
+}
+
+.brand-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.brand-link {
+  color: #a11c2e;
+  font-weight: 700;
+  font-size: 1.15rem;
+  text-decoration: none;
+}
+
+.room-badge,
+.player-badge,
+.phase-pill {
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: #f4f2ee;
+  border: 1px solid #d8d3ca;
+  font-size: 0.85rem;
+}
+
+.connection-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.status-dot {
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  border-radius: 50%;
+  background: #a8a29e;
+}
+
+.status-connected .status-dot {
+  background: #15803d;
+}
+
+.status-connecting .status-dot {
+  background: #ca8a04;
+}
+
+.status-disconnected .status-dot {
+  background: #b91c1c;
+}
+
+.room-grid {
+  display: grid;
+  grid-template-columns: minmax(16rem, 1.3fr) minmax(15rem, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.room-sidebar {
+  display: grid;
+  gap: 1rem;
+}
+
+.panel {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  background: #ffffff;
+  border: 1px solid #d8d3ca;
+  border-radius: 0.75rem;
+}
+
+.panel h2 {
+  font-size: 1rem;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.board-placeholder {
+  min-block-size: 26rem;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  border: 2px dashed #d8d3ca;
+  border-radius: 0.5rem;
+  background: #faf9f7;
+}
+
+.placeholder-title {
+  font-weight: 700;
+}
+
+.info-list {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.info-row dt {
+  color: #57534e;
+}
+
+.info-row dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.opponent-list {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+@media (max-width: 720px) {
+  .room-grid {
+    grid-template-columns: 1fr;
+  }
+}
