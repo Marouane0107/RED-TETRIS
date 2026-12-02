@@ -2,6 +2,8 @@ export const BOARD_WIDTH = 10;
 export const BOARD_HEIGHT = 20;
 export const TETRIMINOS = ["I", "J", "L", "O", "S", "T", "Z"] as const;
 
+export { getPieceCells } from "./piece-geometry.js";
+
 export type RoomName = string;
 export type PlayerId = string;
 export type RoundId = string;

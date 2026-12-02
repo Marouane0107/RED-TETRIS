@@ -1,8 +1,8 @@
-import type { ActivePiece, Board, Cell, Rotation, Tetrimino } from "@red-tetris/shared";
+import { getPieceCells, type ActivePiece, type Board, type Cell, type Rotation, type Tetrimino } from "@red-tetris/shared";
 import { describe, expect, it } from "vitest";
 import { canPlace, clearLines, createBoard, getSpectrum, placePiece } from "../src/engine/board.ts";
 import { applyAction, createGame, insertPenaltyLines, spawnPiece, tickGravity, type EngineState } from "../src/engine/index.ts";
-import { createPiece, getPieceCells } from "../src/engine/pieces.ts";
+import { createPiece } from "../src/engine/pieces.ts";
 
 const diagram = {
   I: ["..../####/..../....", "..#./..#./..#./..#.", "..../..../####/....", ".#../.#../.#../.#.."],

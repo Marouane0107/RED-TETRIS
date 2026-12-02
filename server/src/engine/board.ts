@@ -1,5 +1,4 @@
-import { BOARD_HEIGHT, BOARD_WIDTH, type ActivePiece, type Board, type Cell } from "@red-tetris/shared";
-import { getPieceCells } from "./pieces.ts";
+import { BOARD_HEIGHT, BOARD_WIDTH, getPieceCells, type ActivePiece, type Board, type Cell } from "@red-tetris/shared";
 
 function emptyRow(): readonly Cell[] {
   return Array<Cell>(BOARD_WIDTH).fill(0);
