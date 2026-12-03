@@ -1,6 +1,8 @@
 import { Link } from "react-router";
 import type { ClientState } from "../state/gameReducer";
+import { Board } from "./Board";
 import { ConnectionStatus } from "./ConnectionStatus";
+import { Spectrum } from "./Spectrum";
 
 interface GameLayoutProps {
   readonly roomName: string;
@@ -40,12 +42,15 @@ export function GameLayout({ roomName, playerName, state }: GameLayoutProps) {
             <h1 id="board-heading">Playfield</h1>
             <span className="phase-pill">Phase: {phase}</span>
           </div>
-          <div className="board-placeholder">
-            <p className="placeholder-title">Board Foundation Ready</p>
-            <p className="placeholder-note">
-              Gameplay rendering, Tetriminos, and keyboard input will be connected in the next phase.
-            </p>
+          <div className="board-frame">
+            <Board
+              board={gameplay.playerState?.board ?? null}
+              activePiece={gameplay.playerState?.activePiece ?? null}
+            />
           </div>
+          {gameplay.playerState === null && (
+            <p className="panel-note">Waiting for round snapshot.</p>
+          )}
         </section>
 
         <aside className="room-sidebar">
@@ -94,15 +99,7 @@ export function GameLayout({ roomName, playerName, state }: GameLayoutProps) {
 
           <section className="panel" aria-labelledby="spectra-heading">
             <h2 id="spectra-heading">Opponent Spectra</h2>
-            {gameplay.opponents.length === 0 ? (
-              <p className="panel-note">No opponent spectra available yet.</p>
-            ) : (
-              <ul className="opponent-list">
-                {gameplay.opponents.map((opponent) => (
-                  <li key={opponent.id}>{opponent.name}</li>
-                ))}
-              </ul>
-            )}
+            <Spectrum opponents={gameplay.opponents} mode={gameplay.room?.mode ?? null} />
           </section>
 
           <section className="panel" aria-labelledby="result-heading">

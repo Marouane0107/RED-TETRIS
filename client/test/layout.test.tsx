@@ -78,5 +78,8 @@ describe("GameLayout", () => {
     expect(html).toContain("Winner: Ada");
     expect(html).toContain("Socket.IO: Disconnected");
     expect(html).toContain("(io server disconnect)");
+    expect(html.match(/class="board-cell /g) ?? []).toHaveLength(200);
+    expect(html.match(/class="spectrum-column"/g) ?? []).toHaveLength(10);
+    expect(html).not.toMatch(/<(canvas|svg|table)\b/i);
   });
 });
