@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react()],
   server: {
+    host: true,
     proxy: {
       "/socket.io": {
         target: `http://localhost:${process.env.PORT ?? 3000}`,
