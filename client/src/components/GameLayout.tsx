@@ -8,14 +8,21 @@ interface GameLayoutProps {
   readonly roomName: string;
   readonly playerName: string;
   readonly state: ClientState;
+  readonly onStart: () => void;
+  readonly onRestart: () => void;
 }
 
-export function GameLayout({ roomName, playerName, state }: GameLayoutProps) {
+export function GameLayout({ roomName, playerName, state, onStart, onRestart }: GameLayoutProps) {
   const { gameplay, ui } = state;
   const phase = gameplay.room?.phase ?? "lobby";
-  const mode = gameplay.room?.mode ?? "pending";
+  const mode = gameplay.room?.mode ?? null;
   const players = gameplay.room?.players ?? [];
-  const isHost = gameplay.player !== null && gameplay.room?.hostId === gameplay.player.id;
+  const hostId = gameplay.room?.hostId ?? null;
+  const isHost = gameplay.player !== null && hostId === gameplay.player.id;
+  const admitted = ui.admission === "admitted";
+  const pending = ui.pendingCommand;
+  const canStart = admitted && isHost && phase === "lobby" && pending === null;
+  const canRestart = admitted && isHost && phase === "finished" && pending === null;
 
   return (
     <div className="room-shell">
@@ -29,6 +36,25 @@ export function GameLayout({ roomName, playerName, state }: GameLayoutProps) {
         </div>
         <ConnectionStatus status={ui.connectionStatus} error={ui.connectionError} />
       </header>
+
+      {ui.admission === "rejected" && (
+        <div className="error-banner" role="alert">
+          {ui.admissionTimedOut ? (
+            <span>Timed out joining the room. Check the server and try again.</span>
+          ) : (
+            <span>
+              <strong>{ui.admissionError?.code ?? "INVALID_REQUEST"}:</strong>{" "}
+              {ui.admissionError?.message ?? "Unable to join the room."}
+            </span>
+          )}
+        </div>
+      )}
+
+      {ui.commandTimedOut && (
+        <div className="error-banner" role="alert">
+          <span>The server did not acknowledge the command in time.</span>
+        </div>
+      )}
 
       {ui.requestError && (
         <div className="error-banner" role="alert">
@@ -67,17 +93,32 @@ export function GameLayout({ roomName, playerName, state }: GameLayoutProps) {
               </div>
               <div className="info-row">
                 <dt>Mode</dt>
-                <dd>{mode}</dd>
+                <dd>{mode ?? "—"}</dd>
               </div>
               <div className="info-row">
                 <dt>Round ID</dt>
                 <dd>{gameplay.roundId ?? "None"}</dd>
               </div>
-              <div className="info-row">
-                <dt>Members</dt>
-                <dd>{players.length}</dd>
-              </div>
             </dl>
+          </section>
+
+          <section className="panel" aria-labelledby="members-heading">
+            <h2 id="members-heading">Members</h2>
+            {players.length === 0 ? (
+              <p className="panel-note">No members yet.</p>
+            ) : (
+              <ul className="member-list">
+                {players.map((player) => (
+                  <li key={player.id} className="member-row" data-host={player.id === hostId ? "true" : undefined}>
+                    <span className="member-name">{player.name}</span>
+                    {player.id === hostId && <span className="host-badge">Host</span>}
+                    <span className={`member-status status-${player.status}`} data-status={player.status}>
+                      {player.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
           <section className="panel" aria-labelledby="host-controls-heading">
@@ -88,11 +129,11 @@ export function GameLayout({ roomName, playerName, state }: GameLayoutProps) {
                 : "Start and restart controls are reserved for the room host."}
             </p>
             <div className="controls-row">
-              <button type="button" disabled>
-                Start Game
+              <button type="button" onClick={onStart} disabled={!canStart}>
+                {pending === "start" ? "Starting…" : "Start Game"}
               </button>
-              <button type="button" disabled>
-                Restart Game
+              <button type="button" onClick={onRestart} disabled={!canRestart}>
+                {pending === "restart" ? "Restarting…" : "Restart Game"}
               </button>
             </div>
           </section>

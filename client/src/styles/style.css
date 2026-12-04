@@ -322,6 +322,69 @@ dd {
   overflow-wrap: anywhere;
 }
 
+.member-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid #e7e5e4;
+  border-radius: 0.45rem;
+  background: #faf9f7;
+  font-size: 0.9rem;
+}
+
+.member-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.host-badge {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: #a11c2e;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.member-status {
+  margin-inline-start: auto;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid #d8d3ca;
+  background: #f4f2ee;
+  color: #57534e;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.member-status.status-playing {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+.member-status.status-eliminated {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.member-status.status-won {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+
 .spectrum-list {
   display: grid;
   gap: 0.75rem;

@@ -130,4 +130,86 @@ describe("clientReducer", () => {
     const reset = clientReducer(withError, { type: "session:reset" });
     expect(reset).toEqual(initialClientState);
   });
+
+  it("tracks the admission lifecycle from idle through joining to admitted", () => {
+    const joining = clientReducer(initialClientState, { type: "admission:joining" });
+    expect(joining.ui.admission).toBe("joining");
+
+    const admitted = clientReducer(joining, {
+      type: "room:joined",
+      player: { id: "p1", name: "Ada" },
+      room: lobbyRoom,
+      result: null,
+    });
+    expect(admitted.ui.admission).toBe("admitted");
+    expect(admitted.ui.admissionError).toBeNull();
+  });
+
+  it("records admission rejection and timeout distinctly", () => {
+    const rejected = clientReducer(initialClientState, {
+      type: "admission:rejected",
+      error: { code: "NAME_TAKEN", message: "Name already in use." },
+    });
+    expect(rejected.ui.admission).toBe("rejected");
+    expect(rejected.ui.admissionError?.code).toBe("NAME_TAKEN");
+    expect(rejected.ui.admissionTimedOut).toBe(false);
+
+    const timedOut = clientReducer(initialClientState, { type: "admission:timeout" });
+    expect(timedOut.ui.admission).toBe("rejected");
+    expect(timedOut.ui.admissionError).toBeNull();
+    expect(timedOut.ui.admissionTimedOut).toBe(true);
+  });
+
+  it("tracks pending commands and clears them on finish, error, or timeout", () => {
+    const started = clientReducer(initialClientState, { type: "command:started", command: "start" });
+    expect(started.ui.pendingCommand).toBe("start");
+    expect(started.ui.requestError).toBeNull();
+
+    expect(clientReducer(started, { type: "command:finished" }).ui.pendingCommand).toBeNull();
+
+    const errored = clientReducer(started, {
+      type: "request:error",
+      error: { code: "NOT_HOST", message: "Only the host can start." },
+    });
+    expect(errored.ui.pendingCommand).toBeNull();
+    expect(errored.ui.requestError?.code).toBe("NOT_HOST");
+
+    const timedOut = clientReducer(started, { type: "command:timeout" });
+    expect(timedOut.ui.pendingCommand).toBeNull();
+    expect(timedOut.ui.commandTimedOut).toBe(true);
+  });
+
+  it("resets admission and pending state on disconnect", () => {
+    let state = clientReducer(initialClientState, {
+      type: "room:joined",
+      player: { id: "p1", name: "Ada" },
+      room: runningRoom,
+      result: null,
+    });
+    state = clientReducer(state, { type: "command:started", command: "start" });
+
+    const disconnected = clientReducer(state, { type: "connection:disconnected", error: "transport close" });
+    expect(disconnected.ui.admission).toBe("idle");
+    expect(disconnected.ui.pendingCommand).toBeNull();
+    expect(disconnected.ui.admissionError).toBeNull();
+    expect(disconnected.gameplay.player).toBeNull();
+    expect(disconnected.gameplay.room).toBeNull();
+  });
+
+  it("preserves the final authoritative board when the round finishes", () => {
+    let state = clientReducer(initialClientState, {
+      type: "room:joined",
+      player: { id: "p1", name: "Ada" },
+      room: runningRoom,
+      result: null,
+    });
+    state = clientReducer(state, { type: "player:updated", state: playerSnapshot });
+
+    const finishedRoom: RoomState = { ...runningRoom, phase: "finished" };
+    state = clientReducer(state, { type: "room:updated", room: finishedRoom });
+    state = clientReducer(state, { type: "game:finished", result: resultSnapshot });
+
+    expect(state.gameplay.playerState).toEqual(playerSnapshot);
+    expect(state.gameplay.result).toEqual(resultSnapshot);
+  });
 });

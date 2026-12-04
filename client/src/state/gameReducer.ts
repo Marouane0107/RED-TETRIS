@@ -10,6 +10,8 @@ import type {
 } from "@red-tetris/shared";
 
 export type ConnectionStatus = "connecting" | "connected" | "disconnected";
+export type AdmissionStatus = "idle" | "joining" | "admitted" | "rejected";
+export type PendingCommand = "start" | "restart";
 
 export interface GameplayState {
   readonly player: PlayerIdentity | null;
@@ -23,7 +25,12 @@ export interface GameplayState {
 export interface UiState {
   readonly connectionStatus: ConnectionStatus;
   readonly connectionError: string | null;
+  readonly admission: AdmissionStatus;
+  readonly admissionError: RequestError | null;
+  readonly admissionTimedOut: boolean;
   readonly requestError: RequestError | null;
+  readonly commandTimedOut: boolean;
+  readonly pendingCommand: PendingCommand | null;
 }
 
 export interface ClientState {
@@ -32,9 +39,14 @@ export interface ClientState {
 }
 
 export type ClientAction =
-  | { readonly type: "connection:connecting" }
   | { readonly type: "connection:connected" }
   | { readonly type: "connection:disconnected"; readonly error?: string | null }
+  | { readonly type: "admission:joining" }
+  | { readonly type: "admission:rejected"; readonly error: RequestError }
+  | { readonly type: "admission:timeout" }
+  | { readonly type: "command:started"; readonly command: PendingCommand }
+  | { readonly type: "command:finished" }
+  | { readonly type: "command:timeout" }
   | { readonly type: "request:error"; readonly error: RequestError | null }
   | {
       readonly type: "room:joined";
@@ -60,7 +72,12 @@ export const initialGameplayState: GameplayState = {
 export const initialUiState: UiState = {
   connectionStatus: "connecting",
   connectionError: null,
+  admission: "idle",
+  admissionError: null,
+  admissionTimedOut: false,
   requestError: null,
+  commandTimedOut: false,
+  pendingCommand: null,
 };
 
 export const initialClientState: ClientState = {
@@ -70,11 +87,6 @@ export const initialClientState: ClientState = {
 
 export function clientReducer(state: ClientState, action: ClientAction): ClientState {
   switch (action.type) {
-    case "connection:connecting":
-      return {
-        ...state,
-        ui: { ...state.ui, connectionStatus: "connecting", connectionError: null },
-      };
     case "connection:connected":
       return {
         ...state,
@@ -86,13 +98,68 @@ export function clientReducer(state: ClientState, action: ClientAction): ClientS
         ui: {
           connectionStatus: "disconnected",
           connectionError: action.error ?? null,
+          admission: "idle",
+          admissionError: null,
+          admissionTimedOut: false,
           requestError: null,
+          commandTimedOut: false,
+          pendingCommand: null,
         },
+      };
+    case "admission:joining":
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          admission: "joining",
+          admissionError: null,
+          admissionTimedOut: false,
+        },
+      };
+    case "admission:rejected":
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          admission: "rejected",
+          admissionError: action.error,
+          admissionTimedOut: false,
+        },
+      };
+    case "admission:timeout":
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          admission: "rejected",
+          admissionError: null,
+          admissionTimedOut: true,
+        },
+      };
+    case "command:started":
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          pendingCommand: action.command,
+          requestError: null,
+          commandTimedOut: false,
+        },
+      };
+    case "command:finished":
+      return {
+        ...state,
+        ui: { ...state.ui, pendingCommand: null },
+      };
+    case "command:timeout":
+      return {
+        ...state,
+        ui: { ...state.ui, pendingCommand: null, commandTimedOut: true },
       };
     case "request:error":
       return {
         ...state,
-        ui: { ...state.ui, requestError: action.error },
+        ui: { ...state.ui, requestError: action.error, pendingCommand: null, commandTimedOut: false },
       };
     case "room:joined":
       return {
@@ -104,7 +171,15 @@ export function clientReducer(state: ClientState, action: ClientAction): ClientS
           opponents: [],
           result: action.result,
         },
-        ui: { ...state.ui, requestError: null },
+        ui: {
+          ...state.ui,
+          admission: "admitted",
+          admissionError: null,
+          admissionTimedOut: false,
+          requestError: null,
+          commandTimedOut: false,
+          pendingCommand: null,
+        },
       };
     case "room:updated": {
       const roundChanged = action.room.roundId !== state.gameplay.roundId;
