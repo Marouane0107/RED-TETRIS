@@ -1,7 +1,9 @@
 import { Link, useParams } from "react-router";
 import { GameLayout } from "../components/GameLayout";
+import { useKeyboardControls } from "../hooks/useKeyboardControls";
 import { useRoomConnection } from "../hooks/useRoomConnection";
 import { isValidRoomName, isValidSegment } from "../routing/roomRoute";
+import { canPlay } from "../state/gameReducer";
 
 function InvalidRoom() {
   return (
@@ -20,7 +22,8 @@ function InvalidRoom() {
 }
 
 function ActiveRoom({ room, playerName }: { readonly room: string; readonly playerName: string }) {
-  const { state, startGame, restartGame } = useRoomConnection(room, playerName);
+  const { state, startGame, restartGame, sendAction } = useRoomConnection(room, playerName);
+  useKeyboardControls(canPlay(state), sendAction);
 
   return (
     <GameLayout

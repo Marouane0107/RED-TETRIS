@@ -27,7 +27,32 @@
       "Bash(command -v docker)",
       "Bash(docker --version)",
       "Bash(docker compose *)",
-      "Bash(docker-compose --version)"
+      "Bash(docker-compose --version)",
+      "Bash(npm -v)",
+      "Read(//root/**)",
+      "Read(//root/.nvm/versions/**)",
+      "Bash(find / -maxdepth 6 -type d -name \"node\" -path \"*versions*\")",
+      "Bash(find / -maxdepth 4 -type d -name \".nvm\")",
+      "Bash(find / -maxdepth 7 -type f -name \"node\" -path \"*22*\")",
+      "Read(//usr/local/**)",
+      "Bash(find / -maxdepth 5 -name \"nvm.sh\")",
+      "Bash(npm config *)",
+      "Bash(timeout 10 curl -sSI https://nodejs.org/dist/)",
+      "Bash(echo \"exit: $?\")",
+      "Bash(curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh)",
+      "Bash(bash)",
+      "Bash(ls -la /ms-playwright)",
+      "Read(//tmp/**)",
+      "Bash(npm ls *)",
+      "Bash(node -e \"const r=require\\('react'\\); console.log\\('act' in r ? 'react.act available' : 'no react.act'\\)\")",
+      "Bash(npm view *)",
+      "Bash(git checkout *)",
+      "Bash(node --input-type=module -e \"import { getPieceCells, BOARD_WIDTH } from '@red-tetris/shared'; console.log\\('getPieceCells I rot0:', JSON.stringify\\(getPieceCells\\({shape:'I',rotation:0,column:3,row:0}\\)\\), 'width', BOARD_WIDTH\\);\")",
+      "Read(//var/lib/dpkg/**)",
+      "Read(//proc/**)",
+      "Bash(xargs -I{} sh -c 'echo {}')",
+      "Bash(cd *)",
+      "Bash(node --input-type=module -e ' *)"
     ]
   }
 }

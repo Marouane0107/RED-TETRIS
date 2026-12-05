@@ -152,3 +152,84 @@ describe("room connection lifecycle", () => {
     expect(dispatch).toHaveBeenCalledWith({ type: "command:started", command: "start" });
   });
 });
+
+describe("room connection gameplay actions", () => {
+  it("emits the player action with the current round id", () => {
+    const { socket, emit } = createFakeSocket(() => Promise.resolve({ ok: true }));
+    const dispatch = vi.fn<(action: ClientAction) => void>();
+
+    const controller = connectToRoom({ socket, room: "practice", playerName: "Ada", dispatch });
+    emit("connect");
+    controller.act("round-1", "moveLeft");
+
+    expect(socket.emitWithAck).toHaveBeenLastCalledWith("player:action", {
+      roundId: "round-1",
+      action: "moveLeft",
+    });
+  });
+
+  it("swallows accepted and rejected acknowledgements without dispatching errors", async () => {
+    const { socket, emit } = createFakeSocket(() =>
+      Promise.resolve({ ok: false, error: { code: "ACTION_BLOCKED", message: "cannot move" } }),
+    );
+    const dispatch = vi.fn<(action: ClientAction) => void>();
+
+    const controller = connectToRoom({ socket, room: "practice", playerName: "Ada", dispatch });
+    emit("connect");
+    await flush();
+    const calls = dispatch.mock.calls.length;
+
+    controller.act("round-1", "moveLeft");
+    await flush();
+
+    expect(dispatch.mock.calls.length).toBe(calls);
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "request:error" }));
+  });
+
+  it("does not retry a timed-out action", async () => {
+    const emitWithAck = vi.fn(() => Promise.reject(new Error("operation has timed out")));
+    const { socket, emit } = createFakeSocket(emitWithAck);
+    const dispatch = vi.fn<(action: ClientAction) => void>();
+
+    const controller = connectToRoom({ socket, room: "practice", playerName: "Ada", dispatch });
+    emit("connect");
+    await flush();
+    expect(socket.emitWithAck).toHaveBeenCalledTimes(1); // join only
+
+    controller.act("round-1", "softDrop");
+    await flush();
+
+    expect(socket.emitWithAck).toHaveBeenCalledTimes(2); // join + one action, no retry
+  });
+
+  it("does not emit an action after dispose", () => {
+    const { socket } = createFakeSocket();
+    const dispatch = vi.fn<(action: ClientAction) => void>();
+
+    const controller = connectToRoom({ socket, room: "practice", playerName: "Ada", dispatch });
+    controller.dispose();
+    controller.act("round-1", "moveLeft");
+
+    expect(socket.emitWithAck).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late join acknowledgement after a reconnect on the same socket", async () => {
+    const first = deferred<unknown>();
+    const second = deferred<unknown>();
+    const emitWithAck = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { socket, emit } = createFakeSocket(emitWithAck);
+    const dispatch = vi.fn<(action: ClientAction) => void>();
+
+    connectToRoom({ socket, room: "practice", playerName: "Ada", dispatch });
+    emit("connect"); // join #1, pending
+    emit("connect"); // reconnect → join #2
+
+    second.resolve(joinSuccess);
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "room:joined" }));
+
+    first.resolve({ ok: false, error: { code: "NAME_TAKEN", message: "stale" } });
+    await flush();
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "admission:rejected" }));
+  });
+});
