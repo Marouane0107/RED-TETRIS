@@ -138,6 +138,28 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart }: 
             </div>
           </section>
 
+          <section className="panel" aria-labelledby="controls-heading">
+            <h2 id="controls-heading">Keyboard Controls</h2>
+            <dl className="info-list">
+              <div className="info-row">
+                <dt>← / →</dt>
+                <dd>Move left / right</dd>
+              </div>
+              <div className="info-row">
+                <dt>↑</dt>
+                <dd>Rotate clockwise</dd>
+              </div>
+              <div className="info-row">
+                <dt>↓</dt>
+                <dd>Soft drop</dd>
+              </div>
+              <div className="info-row">
+                <dt>Space</dt>
+                <dd>Hard drop</dd>
+              </div>
+            </dl>
+          </section>
+
           <section className="panel" aria-labelledby="spectra-heading">
             <h2 id="spectra-heading">Opponent Spectra</h2>
             <Spectrum opponents={gameplay.opponents} mode={gameplay.room?.mode ?? null} />

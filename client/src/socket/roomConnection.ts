@@ -1,3 +1,4 @@
+import type { PlayerAction, RoundId } from "@red-tetris/shared";
 import type { ClientAction, PendingCommand } from "../state/gameReducer";
 import type { GameSocket } from "./socketClient";
 
@@ -17,6 +18,7 @@ export interface RoomConnectionController {
   readonly dispose: () => void;
   readonly start: () => void;
   readonly restart: () => void;
+  readonly act: (roundId: RoundId, action: PlayerAction) => void;
 }
 
 /**
@@ -30,15 +32,17 @@ export function connectToRoom(options: RoomConnectionOptions): RoomConnectionCon
   const { socket, room, playerName, dispatch, ackTimeoutMs = ACK_TIMEOUT_MS } = options;
   let disposed = false;
   let commandPending = false;
+  let joinGeneration = 0;
 
   const join = (): void => {
     if (disposed) return;
+    const generation = ++joinGeneration;
     dispatch({ type: "admission:joining" });
     socket
       .timeout(ackTimeoutMs)
       .emitWithAck("room:join", { room, playerName })
       .then((reply) => {
-        if (disposed) return;
+        if (disposed || generation !== joinGeneration) return;
         if (reply.ok) {
           dispatch({ type: "room:joined", player: reply.player, room: reply.room, result: reply.result });
         } else {
@@ -46,9 +50,19 @@ export function connectToRoom(options: RoomConnectionOptions): RoomConnectionCon
         }
       })
       .catch(() => {
-        if (disposed) return;
+        if (disposed || generation !== joinGeneration) return;
         dispatch({ type: "admission:timeout" });
       });
+  };
+
+  const act = (roundId: RoundId, action: PlayerAction): void => {
+    if (disposed) return;
+    // Fire-and-forget: authoritative snapshots, not acknowledgements, drive the
+    // board. A timeout does not prove the action failed, so it is never retried;
+    // a late ack from an older round or connection cannot change any state here.
+    socket.timeout(ackTimeoutMs).emitWithAck("player:action", { roundId, action }).catch(() => {
+      // Swallow accepted, rejected, and timed-out acknowledgements.
+    });
   };
 
   const send = (event: "game:start" | "game:restart", command: PendingCommand): void => {
@@ -112,5 +126,6 @@ export function connectToRoom(options: RoomConnectionOptions): RoomConnectionCon
     },
     start: () => send("game:start", "start"),
     restart: () => send("game:restart", "restart"),
+    act,
   };
 }

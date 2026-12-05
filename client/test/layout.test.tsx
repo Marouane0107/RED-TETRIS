@@ -95,8 +95,19 @@ describe("GameLayout", () => {
     expect(html).toContain("Room Info");
     expect(html).toContain("Members");
     expect(html).toContain("Host Controls");
+    expect(html).toContain("Keyboard Controls");
     expect(html).toContain("Opponent Spectra");
     expect(html).toContain("Game Result");
+  });
+
+  it("renders the keyboard controls reference", () => {
+    const html = renderLayout(initialClientState);
+
+    expect(html).toContain("Move left / right");
+    expect(html).toContain("Rotate clockwise");
+    expect(html).toContain("Soft drop");
+    expect(html).toContain("Hard drop");
+    expect(html).toContain("Space");
   });
 
   it("displays request error banner when present", () => {

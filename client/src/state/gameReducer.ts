@@ -226,3 +226,30 @@ export function clientReducer(state: ClientState, action: ClientAction): ClientS
       return initialClientState;
   }
 }
+
+/**
+ * Gameplay input is enabled only while every admission, transport, round, and
+ * player condition holds. Distinguishes the room phase (must be "running") from
+ * the local player's status (must be "playing"), so an eliminated player or a
+ * finished round never accepts keyboard actions.
+ */
+export function canPlay(state: ClientState): boolean {
+  const { gameplay, ui } = state;
+  if (ui.connectionStatus !== "connected") return false;
+  if (ui.admission !== "admitted") return false;
+
+  const player = gameplay.player;
+  if (player === null) return false;
+
+  const room = gameplay.room;
+  if (room === null || room.phase !== "running") return false;
+
+  const roundId = gameplay.roundId;
+  if (roundId === null) return false;
+
+  const snapshot = gameplay.playerState;
+  if (snapshot === null) return false;
+  if (snapshot.roundId !== roundId || snapshot.playerId !== player.id) return false;
+
+  return snapshot.status === "playing";
+}

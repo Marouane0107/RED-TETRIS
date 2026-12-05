@@ -4,7 +4,7 @@ import { io, type Socket } from "socket.io-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer } from "../../server/src/app.ts";
 import { connectToRoom } from "../src/socket/roomConnection";
-import { clientReducer, initialClientState, type ClientAction, type ClientState } from "../src/state/gameReducer";
+import { canPlay, clientReducer, initialClientState, type ClientAction, type ClientState } from "../src/state/gameReducer";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -182,5 +182,56 @@ describe("room connection over Socket.IO", () => {
     connectToRoom({ socket: fresh, room: "practice", playerName: "Ada", dispatch: freshState.dispatch });
     await waitFor(() => freshState.getState().ui.admission === "admitted");
     expect(freshState.getState().gameplay.player?.id).toBe(fresh.id);
+  });
+
+  it("applies keyboard actions through authoritative snapshots", async () => {
+    const host = await join("practice", "Ada");
+    host.controller.start();
+    await waitFor(() => host.getState().gameplay.room?.phase === "running");
+    const roundId = host.getState().gameplay.roundId!;
+
+    expect(host.getState().gameplay.playerState?.activePiece).toMatchObject({ column: 3, row: 0 });
+
+    host.controller.act(roundId, "moveLeft");
+    await waitFor(() => host.getState().gameplay.playerState?.activePiece?.column === 2);
+
+    host.controller.act(roundId, "moveRight");
+    await waitFor(() => host.getState().gameplay.playerState?.activePiece?.column === 3);
+
+    host.controller.act(roundId, "softDrop");
+    await waitFor(() => host.getState().gameplay.playerState?.activePiece?.row === 1);
+
+    host.controller.act(roundId, "hardDrop");
+    await waitFor(() => host.getState().gameplay.playerState?.activePiece?.row === 18);
+  });
+
+  it("disables gameplay input after disconnect", async () => {
+    const host = await join("practice", "Ada");
+    host.controller.start();
+    await waitFor(() => host.getState().gameplay.room?.phase === "running");
+    expect(canPlay(host.getState())).toBe(true);
+
+    await disconnect(host.socket);
+    await waitFor(() => host.getState().ui.connectionStatus === "disconnected");
+    expect(canPlay(host.getState())).toBe(false);
+    expect(host.getState().gameplay.player).toBeNull();
+  });
+
+  it("restores gameplay eligibility after a restart", async () => {
+    const host = await join("practice", "Ada");
+    const guest = await join("practice", "Grace");
+    host.controller.start();
+    await waitFor(() => host.getState().gameplay.room?.phase === "running");
+    const firstRoundId = host.getState().gameplay.roundId;
+    expect(canPlay(host.getState())).toBe(true);
+
+    await disconnect(guest.socket);
+    await waitFor(() => host.getState().gameplay.room?.phase === "finished");
+    expect(canPlay(host.getState())).toBe(false);
+
+    host.controller.restart();
+    await waitFor(() => host.getState().gameplay.room?.phase === "running");
+    await waitFor(() => canPlay(host.getState()));
+    expect(host.getState().gameplay.roundId).not.toBe(firstRoundId);
   });
 });

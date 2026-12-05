@@ -1,6 +1,6 @@
 import type { GameResult, PlayerGameState, RoomState, SpectrumState } from "@red-tetris/shared";
 import { describe, expect, it } from "vitest";
-import { clientReducer, initialClientState } from "../src/state/gameReducer";
+import { canPlay, clientReducer, initialClientState, type ClientState } from "../src/state/gameReducer";
 
 const lobbyRoom: RoomState = {
   room: "practice",
@@ -211,5 +211,60 @@ describe("clientReducer", () => {
 
     expect(state.gameplay.playerState).toEqual(playerSnapshot);
     expect(state.gameplay.result).toEqual(resultSnapshot);
+  });
+});
+
+describe("canPlay", () => {
+  const playableUi = {
+    connectionStatus: "connected" as const,
+    connectionError: null,
+    admission: "admitted" as const,
+    admissionError: null,
+    admissionTimedOut: false,
+    requestError: null,
+    commandTimedOut: false,
+    pendingCommand: null,
+  };
+
+  function playable(gameplay: Partial<ClientState["gameplay"]> = {}): ClientState {
+    return {
+      gameplay: {
+        player: { id: "p1", name: "Ada" },
+        room: runningRoom,
+        roundId: "round-1",
+        playerState: playerSnapshot,
+        opponents: [],
+        result: null,
+        ...gameplay,
+      },
+      ui: playableUi,
+    };
+  }
+
+  it("is disabled until transport, admission, and round state are all ready", () => {
+    expect(canPlay(initialClientState)).toBe(false);
+    expect(canPlay(playable())).toBe(true);
+  });
+
+  it("requires a connected transport and completed admission", () => {
+    expect(canPlay({ ...playable(), ui: { ...playableUi, connectionStatus: "disconnected" } })).toBe(false);
+    expect(canPlay({ ...playable(), ui: { ...playableUi, admission: "joining" } })).toBe(false);
+    expect(canPlay({ ...playable(), ui: { ...playableUi, admission: "rejected" } })).toBe(false);
+  });
+
+  it("requires a current player, a running phase, and a round id", () => {
+    expect(canPlay(playable({ player: null }))).toBe(false);
+    expect(canPlay(playable({ room: lobbyRoom }))).toBe(false);
+    expect(canPlay(playable({ room: { ...runningRoom, phase: "finished" } }))).toBe(false);
+    expect(canPlay(playable({ roundId: null }))).toBe(false);
+  });
+
+  it("requires a matching, playing snapshot and distinguishes phase from status", () => {
+    expect(canPlay(playable({ playerState: null }))).toBe(false);
+    expect(canPlay(playable({ playerState: { ...playerSnapshot, roundId: "round-0" } }))).toBe(false);
+    expect(canPlay(playable({ playerState: { ...playerSnapshot, playerId: "p2" } }))).toBe(false);
+    expect(canPlay(playable({ playerState: { ...playerSnapshot, status: "eliminated" } }))).toBe(false);
+    expect(canPlay(playable({ playerState: { ...playerSnapshot, status: "won" } }))).toBe(false);
+    expect(canPlay(playable({ playerState: { ...playerSnapshot, status: "playing" } }))).toBe(true);
   });
 });

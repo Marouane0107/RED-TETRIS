@@ -1,3 +1,4 @@
+import type { PlayerAction } from "@red-tetris/shared";
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { connectToRoom, type RoomConnectionController } from "../socket/roomConnection";
 import { createGameSocket } from "../socket/socketClient";
@@ -7,6 +8,7 @@ export interface RoomConnection {
   readonly state: ClientState;
   readonly startGame: () => void;
   readonly restartGame: () => void;
+  readonly sendAction: (action: PlayerAction) => void;
 }
 
 /**
@@ -18,6 +20,8 @@ export interface RoomConnection {
 export function useRoomConnection(room: string, playerName: string): RoomConnection {
   const [state, dispatch] = useReducer(clientReducer, initialClientState);
   const controllerRef = useRef<RoomConnectionController | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     dispatch({ type: "session:reset" });
@@ -39,5 +43,11 @@ export function useRoomConnection(room: string, playerName: string): RoomConnect
     controllerRef.current?.restart();
   }, []);
 
-  return { state, startGame, restartGame };
+  const sendAction = useCallback((action: PlayerAction) => {
+    const roundId = stateRef.current.gameplay.roundId;
+    if (roundId === null) return;
+    controllerRef.current?.act(roundId, action);
+  }, []);
+
+  return { state, startGame, restartGame, sendAction };
 }
