@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(NODE_OPTIONS=\"--import /tmp/polyfill-map-groupby.mjs\" npx vitest run client/test/roomConnection.test.ts --reporter=dot)",
+      "Bash(npm run *)",
+      "Bash(NODE_OPTIONS=\"--import /tmp/polyfill-map-groupby.mjs\" npm run test:coverage)",
+      "Bash(command -v chromium chromium-browser google-chrome google-chrome-stable firefox)",
+      "Bash(npx playwright *)",
+      "Bash(npm install *)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:3000/practice/Ada)",
+      "Bash(cp /tmp/verify.mjs /workspace/RED-TETRIS/.verify-browser.mjs)",
+      "Bash(BASE=http://localhost:3000 node /workspace/RED-TETRIS/.verify-browser.mjs)",
+      "Bash(pkill -f \"dist/index.js\")",
+      "Bash(pkill -f \"npm run start\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:3000/)",
+      "Bash(fuser -k 3000/tcp)",
+      "Bash(kill -9 3131)",
+      "Bash(pkill -9 -f \"dist/index\")",
+      "Bash(pkill -9 -f \"node.*index.js\")",
+      "Bash(kill -9 3156)",
+      "Bash(PORT=3000 npm run dev)",
+      "Bash(echo \"started dev pid $!\")",
+      "Bash(git add *)",
+      "Bash(echo \"git diff --check exit: $?\")",
+      "Bash(git reset *)",
+      "Bash(npm test *)",
+      "Bash(command -v docker)",
+      "Bash(docker --version)",
+      "Bash(docker compose *)",
+      "Bash(docker-compose --version)"
+    ]
+  }
+}
