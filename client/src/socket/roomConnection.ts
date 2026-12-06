@@ -1,4 +1,4 @@
-import type { PlayerAction, RoundId } from "@red-tetris/shared";
+import type { PlayerAction, Reply, RoundId, Ruleset } from "@red-tetris/shared";
 import type { ClientAction, PendingCommand } from "../state/gameReducer";
 import type { GameSocket } from "./socketClient";
 
@@ -18,6 +18,7 @@ export interface RoomConnectionController {
   readonly dispose: () => void;
   readonly start: () => void;
   readonly restart: () => void;
+  readonly selectRuleset: (ruleset: Ruleset) => void;
   readonly act: (roundId: RoundId, action: PlayerAction) => void;
 }
 
@@ -31,6 +32,7 @@ export interface RoomConnectionController {
 export function connectToRoom(options: RoomConnectionOptions): RoomConnectionController {
   const { socket, room, playerName, dispatch, ackTimeoutMs = ACK_TIMEOUT_MS } = options;
   let disposed = false;
+  let connected = false;
   let commandPending = false;
   let joinGeneration = 0;
 
@@ -56,7 +58,7 @@ export function connectToRoom(options: RoomConnectionOptions): RoomConnectionCon
   };
 
   const act = (roundId: RoundId, action: PlayerAction): void => {
-    if (disposed) return;
+    if (disposed || !connected) return;
     // Fire-and-forget: authoritative snapshots, not acknowledgements, drive the
     // board. A timeout does not prove the action failed, so it is never retried;
     // a late ack from an older round or connection cannot change any state here.
@@ -65,40 +67,43 @@ export function connectToRoom(options: RoomConnectionOptions): RoomConnectionCon
     });
   };
 
-  const send = (event: "game:start" | "game:restart", command: PendingCommand): void => {
-    if (disposed || commandPending) return;
+  const send = (command: PendingCommand, emit: () => Promise<Reply>): void => {
+    if (disposed || !connected || commandPending) return;
+    const generation = joinGeneration;
     commandPending = true;
     dispatch({ type: "command:started", command });
-    socket
-      .timeout(ackTimeoutMs)
-      .emitWithAck(event)
+    emit()
       .then((reply) => {
-        if (disposed) return;
+        if (disposed || generation !== joinGeneration) return;
         commandPending = false;
         dispatch({ type: "command:finished" });
         if (!reply.ok) dispatch({ type: "request:error", error: reply.error });
       })
       .catch(() => {
-        if (disposed) return;
+        if (disposed || generation !== joinGeneration) return;
         commandPending = false;
         dispatch({ type: "command:finished" });
         dispatch({ type: "command:timeout" });
       });
   };
 
+  const disconnect = (error: string): void => {
+    if (disposed) return;
+    connected = false;
+    commandPending = false;
+    joinGeneration++;
+    dispatch({ type: "connection:disconnected", error });
+  };
+
   socket.on("connect", () => {
     if (disposed) return;
+    connected = true;
+    commandPending = false;
     dispatch({ type: "connection:connected" });
     join();
   });
-  socket.on("connect_error", (error) => {
-    if (disposed) return;
-    dispatch({ type: "connection:disconnected", error: error.message });
-  });
-  socket.on("disconnect", (reason) => {
-    if (disposed) return;
-    dispatch({ type: "connection:disconnected", error: reason });
-  });
+  socket.on("connect_error", (error) => disconnect(error.message));
+  socket.on("disconnect", disconnect);
   socket.on("room:state", (roomState) => {
     if (disposed) return;
     dispatch({ type: "room:updated", room: roomState });
@@ -124,8 +129,9 @@ export function connectToRoom(options: RoomConnectionOptions): RoomConnectionCon
       socket.removeAllListeners();
       socket.disconnect();
     },
-    start: () => send("game:start", "start"),
-    restart: () => send("game:restart", "restart"),
+    start: () => send("start", () => socket.timeout(ackTimeoutMs).emitWithAck("game:start")),
+    restart: () => send("restart", () => socket.timeout(ackTimeoutMs).emitWithAck("game:restart")),
+    selectRuleset: (ruleset) => send("ruleset", () => socket.timeout(ackTimeoutMs).emitWithAck("room:ruleset", { ruleset })),
     act,
   };
 }

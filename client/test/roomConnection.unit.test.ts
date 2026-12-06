@@ -232,4 +232,35 @@ describe("room connection gameplay actions", () => {
     await flush();
     expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "admission:rejected" }));
   });
+
+  it("blocks offline ruleset commands and ignores old command replies after reconnect", async () => {
+    const stale = deferred<unknown>();
+    const latest = deferred<unknown>();
+    const send = vi.fn().mockResolvedValueOnce(joinSuccess).mockReturnValueOnce(stale.promise)
+      .mockResolvedValueOnce(joinSuccess).mockReturnValueOnce(latest.promise);
+    const { socket, emit } = createFakeSocket(send);
+    const dispatch = vi.fn<(action: ClientAction) => void>();
+    const controller = connectToRoom({ socket, room: "practice", playerName: "Ada", dispatch });
+    emit("connect");
+    await flush();
+    controller.selectRuleset("speed");
+    controller.start();
+    expect(send.mock.calls.slice(1)).toEqual([["room:ruleset", { ruleset: "speed" }]]);
+    emit("disconnect", "transport close");
+    controller.selectRuleset("classic");
+    expect(send).toHaveBeenCalledTimes(2);
+
+    emit("connect");
+    await flush();
+    controller.selectRuleset("invisible");
+    dispatch.mockClear();
+    stale.resolve({ ok: false, error: { code: "NOT_HOST", message: "stale" } });
+    await flush();
+    expect(dispatch).not.toHaveBeenCalled();
+    controller.start();
+    expect(send).toHaveBeenCalledTimes(4);
+    latest.resolve({ ok: true });
+    await flush();
+    expect(dispatch.mock.calls).toEqual([[{ type: "command:finished" }]]);
+  });
 });

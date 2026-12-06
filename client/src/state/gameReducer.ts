@@ -11,7 +11,7 @@ import type {
 
 export type ConnectionStatus = "connecting" | "connected" | "disconnected";
 export type AdmissionStatus = "idle" | "joining" | "admitted" | "rejected";
-export type PendingCommand = "start" | "restart";
+export type PendingCommand = "start" | "restart" | "ruleset";
 
 export interface GameplayState {
   readonly player: PlayerIdentity | null;

@@ -59,6 +59,32 @@ describe("Player", () => {
 });
 
 describe("Game", () => {
+  it.each([
+    ["classic", 500, false], ["speed", 250, false], ["invisible", 500, true],
+  ] as const)("ticks %s at %i ms and preserves authoritative locking", (ruleset, interval, hidden) => {
+    vi.useFakeTimers();
+    const player = vi.fn<(state: PlayerGameState) => void>();
+    const game = new Game("rules", { room: vi.fn(), player, spectra: vi.fn(), result: vi.fn() }, () => 0.99);
+    game.join("host", "Ada");
+    expect(game.selectRuleset("host", ruleset)).toEqual({ ok: true });
+    const start = game.begin("host", "lobby");
+    if (!start.ok) throw new Error(start.error.message);
+    const { roundId } = start;
+    expect(game.selectRuleset("host", "classic")).toMatchObject({ error: { code: "INVALID_PHASE" } });
+    game.publishPlayer("host");
+    expect(player.mock.lastCall?.[0]?.activePiece).toEqual(hidden ? null : { shape: "I", rotation: 0, column: 3, row: 0 });
+    expect(game.act("host", { roundId, action: "hardDrop" })).toEqual({ ok: true });
+    vi.advanceTimersByTime(interval - 1);
+    expect(player).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(player.mock.lastCall?.[0]).toMatchObject({ pieceIndex: 1, status: "playing" });
+    expect(player.mock.lastCall?.[0]?.board[19]?.slice(3, 7)).toEqual(["I", "I", "I", "I"]);
+    expect(player.mock.lastCall?.[0]?.activePiece).toEqual(hidden ? null : { shape: "J", rotation: 0, column: 3, row: 0 });
+    if (ruleset === "classic") {
+      expect(game.roomSnapshot()).toEqual({ room: "rules", hostId: "host", players: [{ id: "host", name: "Ada", status: "playing" }], phase: "running", mode: "solo", roundId });
+    }
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();

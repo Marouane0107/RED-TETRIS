@@ -96,6 +96,16 @@ export function registerRooms(io: GameServer, random = Math.random): void {
 
     socket.on("game:start", begin("lobby"));
     socket.on("game:restart", begin("finished"));
+    socket.on("room:ruleset", receive(1, (payload, ack) => {
+      if (!hasFields(payload, "ruleset") ||
+          (payload.ruleset !== "classic" && payload.ruleset !== "speed" && payload.ruleset !== "invisible")) {
+        return ack(reject("INVALID_REQUEST", "Choose Classic, Speed, or Invisible."));
+      }
+      if (!socket.connected || !membership) return ack(reject("NOT_JOINED", "Join a room first."));
+      const reply = membership.selectRuleset(socket.id, payload.ruleset);
+      ack(reply);
+      if (reply.ok) membership.publishRoom();
+    }));
     socket.on("player:action", receive(1, (payload, ack) => {
       const request = parseAction(payload);
       if (!request) return ack(reject("INVALID_REQUEST", "Provide a round ID and a valid action."));

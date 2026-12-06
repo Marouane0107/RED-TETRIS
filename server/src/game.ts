@@ -1,21 +1,22 @@
 import { randomUUID } from "node:crypto";
 import type {
-  GameResult, JoinRoomSuccess, PlayerActionRequest, PlayerGameState, Reply, RequestErrorCode, RoomMode, RoomName, RoomState, RoundId, SpectrumState,
+  GameResult, JoinRoomSuccess, PlayerActionRequest, PlayerGameState, Reply, RequestErrorCode, RoomMode, RoomName, RoomState, RoundId, Ruleset, SpectrumState,
 } from "@red-tetris/shared";
 import { getSpectrum } from "./engine/index.ts";
 import { createPieceSequence, type PieceAt } from "./piece.ts";
 import { Player } from "./player.ts";
 
-const GRAVITY_MS = 500;
+const GRAVITY_MS = { classic: 500, speed: 250, invisible: 500 } as const satisfies Record<Ruleset, number>;
 
 type RunningRound = {
   readonly phase: "running";
   readonly id: RoundId;
   readonly mode: RoomMode;
+  readonly ruleset: Ruleset;
   readonly participants: readonly string[];
   readonly pieceAt: PieceAt;
 };
-type Round = RunningRound | { readonly phase: "finished"; readonly result: GameResult };
+type Round = RunningRound | { readonly phase: "finished"; readonly result: GameResult; readonly ruleset: Ruleset };
 
 export interface GameOutput {
   room: (recipients: string[], state: RoomState) => void;
@@ -34,6 +35,7 @@ export class Game {
   readonly #random: () => number;
   readonly #players = new Map<string, Player>();
   #round: Round | null = null;
+  #nextRuleset: Ruleset = "classic";
   #timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(room: RoomName, output: GameOutput, random = Math.random) {
@@ -63,6 +65,7 @@ export class Game {
     if (this.empty) {
       this.#stopGravity();
       this.#round = null;
+      this.#nextRuleset = "classic";
       return;
     }
     if (this.#round?.phase === "running" && this.#checkWinner(this.#round)) {
@@ -71,6 +74,14 @@ export class Game {
     }
     this.publishRoom();
     this.publishSpectra();
+  }
+
+  selectRuleset(socketId: string, ruleset: Ruleset): Reply {
+    if (!this.#players.has(socketId)) return reject("NOT_JOINED", "Join a room first.");
+    if (socketId !== this.#hostId()) return reject("NOT_HOST", "Only the host can choose a ruleset.");
+    if (this.#round?.phase === "running") return reject("INVALID_PHASE", "Choose a ruleset between rounds.");
+    this.#nextRuleset = ruleset;
+    return { ok: true };
   }
 
   begin(socketId: string, expectedPhase: "lobby" | "finished"): Reply<{ roundId: RoundId }> {
@@ -84,12 +95,13 @@ export class Game {
       phase: "running",
       id: randomUUID(),
       mode: this.#players.size === 1 ? "solo" : "multiplayer",
+      ruleset: this.#nextRuleset,
       participants: [...this.#players.keys()],
       pieceAt: createPieceSequence(this.#random),
     };
     for (const participant of this.#players.values()) participant.reset(round.id, round.pieceAt);
     this.#round = round;
-    this.#timer = setInterval(() => this.#tick(round), GRAVITY_MS);
+    this.#timer = setInterval(() => this.#tick(round), GRAVITY_MS[round.ruleset]);
     return { ok: true, roundId: round.id };
   }
 
@@ -109,6 +121,7 @@ export class Game {
     const common = {
       room: this.room,
       hostId: this.#hostId(),
+      ...(this.#nextRuleset === "classic" ? {} : { nextRuleset: this.#nextRuleset }),
       players: Array.from(this.#players.values(), (player) => ({
         ...player.identity,
         status: this.#playerSnapshot(player)?.status ?? "waiting" as const,
@@ -117,7 +130,8 @@ export class Game {
     if (!this.#round) return { ...common, phase: "lobby", mode: null, roundId: null };
     const roundId = this.#round.phase === "running" ? this.#round.id : this.#round.result.roundId;
     const mode = this.#round.phase === "running" ? this.#round.mode : this.#round.result.mode;
-    return { ...common, phase: this.#round.phase, mode, roundId };
+    const { phase, ruleset } = this.#round;
+    return { ...common, phase, mode, roundId, ...(ruleset === "classic" ? {} : { ruleset }) };
   }
 
   publishRoom(): void {
@@ -150,7 +164,11 @@ export class Game {
 
   #playerSnapshot(player: Player): PlayerGameState | null {
     const state = player.snapshot();
-    if (this.#round?.phase !== "finished" || !state) return state;
+    if (!state) return null;
+    if (this.#round?.phase === "running" && this.#round.ruleset === "invisible") {
+      return { ...state, activePiece: null };
+    }
+    if (this.#round?.phase !== "finished") return state;
     const { result } = this.#round;
     return result.mode === "multiplayer" && result.winner.id === state.playerId
       ? { ...state, status: "won", activePiece: null }
@@ -179,7 +197,7 @@ export class Game {
       if (after.status === "eliminated") {
         eliminated = true;
         if (round.mode === "solo") {
-          this.#finish({ roundId: round.id, mode: "solo", eliminatedPlayerId: socketId });
+          this.#finish(round, { roundId: round.id, mode: "solo", eliminatedPlayerId: socketId });
           return;
         }
         if (this.#checkWinner(round)) break;
@@ -216,17 +234,17 @@ export class Game {
     const survivors = Array.from(this.#players.values()).filter((player) => player.snapshot()?.status === "playing");
     if (survivors.length !== 1) return false;
 
-    this.#end({ roundId: round.id, mode: "multiplayer", winner: survivors[0]!.identity });
+    this.#end(round, { roundId: round.id, mode: "multiplayer", winner: survivors[0]!.identity });
     return true;
   }
 
-  #end(result: GameResult): void {
+  #end(round: RunningRound, result: GameResult): void {
     this.#stopGravity();
-    this.#round = { phase: "finished", result };
+    this.#round = { phase: "finished", result, ruleset: round.ruleset };
   }
 
-  #finish(result: GameResult): void {
-    this.#end(result);
+  #finish(round: RunningRound, result: GameResult): void {
+    this.#end(round, result);
     this.#publishFinish();
   }
 

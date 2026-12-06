@@ -22,7 +22,7 @@ function InvalidRoom() {
 }
 
 function ActiveRoom({ room, playerName }: { readonly room: string; readonly playerName: string }) {
-  const { state, startGame, restartGame, sendAction } = useRoomConnection(room, playerName);
+  const { state, startGame, restartGame, selectRuleset, sendAction } = useRoomConnection(room, playerName);
   useKeyboardControls(canPlay(state), sendAction);
 
   return (
@@ -32,6 +32,7 @@ function ActiveRoom({ room, playerName }: { readonly room: string; readonly play
       state={state}
       onStart={startGame}
       onRestart={restartGame}
+      onSelectRuleset={selectRuleset}
     />
   );
 }

@@ -66,6 +66,64 @@ describe("authoritative rooms over Socket.IO", () => {
     await disconnected;
   }
 
+  it.each([
+    ["classic", 500], ["speed", 250], ["invisible", 500],
+  ] as const)("runs multiplayer %s with validated selection and a fresh ruleset on restart", async (ruleset, interval) => {
+    const [host, guest] = await Promise.all([connect(), connect()]);
+    expect(await host.timeout(1_000).emitWithAck("room:ruleset", { ruleset })).toMatchObject({ error: { code: "NOT_JOINED" } });
+    await joinRoom(host, "rules", "Ada");
+    await joinRoom(guest, "rules", "Grace");
+    const raw = host as Socket;
+    for (const payload of [null, { ruleset: "turbo" }, { ruleset, gravity: 1 }, { ruleset: 250 }]) {
+      expect(await raw.timeout(1_000).emitWithAck("room:ruleset", payload)).toMatchObject({ error: { code: "INVALID_REQUEST" } });
+    }
+    expect(await guest.timeout(1_000).emitWithAck("room:ruleset", { ruleset })).toMatchObject({ error: { code: "NOT_HOST" } });
+    const selected = nextRoom(guest);
+    expect(await host.timeout(1_000).emitWithAck("room:ruleset", { ruleset })).toEqual({ ok: true });
+    expect((await selected).nextRuleset).toBe(ruleset === "classic" ? undefined : ruleset);
+
+    const running = nextRoom(guest);
+    const initial = Promise.all([nextPlayer(host), nextPlayer(guest)]);
+    const started = await host.timeout(1_000).emitWithAck("game:start");
+    if (!started.ok) throw new Error(started.error.message);
+    const { roundId } = started;
+    const room = await running;
+    expect(room).toMatchObject({ phase: "running", mode: "multiplayer", roundId });
+    expect(room.phase === "running" && room.ruleset).toBe(ruleset === "classic" ? undefined : ruleset);
+    const [first, second] = await initial;
+    expect(first.activePiece).toEqual(ruleset === "invisible" ? null : { shape: "I", column: 3, row: 0, rotation: 0 });
+    expect(second.activePiece).toEqual(first.activePiece);
+    expect(await host.timeout(1_000).emitWithAck("room:ruleset", { ruleset: "speed" })).toMatchObject({ error: { code: "INVALID_PHASE" } });
+
+    const dropped = nextPlayer(host);
+    expect(await host.timeout(1_000).emitWithAck("player:action", { roundId, action: "hardDrop" })).toEqual({ ok: true });
+    expect((await dropped).board.flat().every((cell) => cell === 0)).toBe(true);
+    const locked = nextPlayer(host);
+    vi.advanceTimersByTime(interval);
+    const state = await locked;
+    expect(state.pieceIndex).toBe(1);
+    expect(state.board[19]?.slice(3, 7)).toEqual(["I", "I", "I", "I"]);
+    if (ruleset === "invisible") expect(state.activePiece).toBeNull();
+
+    const finished = nextRoom(host);
+    await disconnect(guest);
+    expect(await finished).toMatchObject({ phase: "finished", mode: "multiplayer", roundId });
+    const selection = nextRoom(host);
+    const nextRuleset = ruleset === "classic" ? "speed" : "classic";
+    expect(await host.timeout(1_000).emitWithAck("room:ruleset", { ruleset: nextRuleset })).toEqual({ ok: true });
+    const previous = await selection;
+    expect(previous.phase === "finished" && previous.ruleset).toBe(ruleset === "classic" ? undefined : ruleset);
+    expect(previous.nextRuleset).toBe(nextRuleset === "classic" ? undefined : nextRuleset);
+    const reset = nextPlayer(host);
+    const restart = await host.timeout(1_000).emitWithAck("game:restart");
+    expect(restart).toMatchObject({ ok: true });
+    const fresh = await reset;
+    expect(fresh.roundId).not.toBe(roundId);
+    expect(fresh.activePiece).toEqual({ shape: "I", column: 3, row: 0, rotation: 0 });
+    expect(await host.timeout(1_000).emitWithAck("player:action", { roundId, action: "hardDrop" })).toMatchObject({ error: { code: "STALE_ROUND" } });
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
   it("validates wire payloads, enforces membership, and does not execute commands without an ack", async () => {
     const socket = await connect();
     const raw = socket as Socket;
