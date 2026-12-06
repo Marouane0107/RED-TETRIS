@@ -23,8 +23,9 @@ export function HomePage() {
   return (
     <main className="entry-shell">
       <section className="entry-card" aria-labelledby="entry-heading">
+        <p className="eyebrow">The competitive block game</p>
         <h1 id="entry-heading">Red Tetris</h1>
-        <p className="entry-subtitle">Enter a room name and player name to open the game room.</p>
+        <p className="entry-subtitle">Find your rhythm. Clear your lines. Own the board.</p>
 
         <form className="entry-form" onSubmit={handleSubmit} noValidate>
           <label className="field">
@@ -65,6 +66,15 @@ export function HomePage() {
             Open Room
           </button>
         </form>
+      </section>
+      <section className="ruleset-guide" aria-labelledby="rulesets-heading">
+        <p className="eyebrow">Choose your challenge</p>
+        <h2 id="rulesets-heading">Three ways to play</h2>
+        <div className="ruleset-list">
+          <div className="ruleset-item" data-ruleset="classic"><strong>Classic</strong><span>The original pace.</span></div>
+          <div className="ruleset-item" data-ruleset="speed"><strong>Speed</strong><span>Faster gravity. Score your clears.</span></div>
+          <div className="ruleset-item" data-ruleset="invisible"><strong>Invisible</strong><span>Falling pieces hidden. Trust your timing.</span></div>
+        </div>
       </section>
       <Leaderboard />
     </main>
