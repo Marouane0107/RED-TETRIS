@@ -25,7 +25,12 @@ function Bracket({ ruleset, mode }: { readonly ruleset: BonusRuleset; readonly m
 
   if (result === null) return <p role="status">Loading scores...</p>;
   if (result === "unavailable") return <p role="status">Leaderboard unavailable.</p>;
-  if (!result.entries.length) return <p role="status">No scores in this bracket yet.</p>;
+  if (!result.entries.length) return (
+    <div className="leaderboard-empty" role="status">
+      <strong>No scores in this bracket yet.</strong>
+      <p>Finish a round with a positive score to claim the first spot.</p>
+    </div>
+  );
 
   return (
     <ol className="leaderboard-list" aria-label="Ranked scores">

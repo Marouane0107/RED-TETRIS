@@ -29,6 +29,8 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart, on
   const canRestart = admitted && isHost && phase === "finished" && pending === null;
   const roundRuleset = gameplay.room && gameplay.room.phase !== "lobby" ? gameplay.room.ruleset ?? "classic" : null;
   const selectedRuleset = phase === "running" ? roundRuleset ?? "classic" : gameplay.room?.nextRuleset ?? "classic";
+  const result = gameplay.result;
+  const outcome = result ? result.mode === "solo" ? "solo" : result.winner.id === gameplay.player?.id ? "winner" : "eliminated" : undefined;
 
   return (
     <div className="room-shell" data-ruleset={roundRuleset ?? selectedRuleset}>
@@ -79,13 +81,27 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart, on
               board={gameplay.playerState?.board ?? null}
               activePiece={gameplay.playerState?.activePiece ?? null}
             />
+            {phase === "lobby" && (
+              <div className="board-wait" role="status">
+                <strong>{admitted ? "Ready to play" : ui.admission === "rejected" ? "Unable to join" : "Joining the arena"}</strong>
+                <span>{admitted ? isHost ? "Start solo or wait for others to join." : "Waiting for the host to start." : ui.admission === "rejected" ? "Check the room message above." : "Waiting for room admission."}</span>
+              </div>
+            )}
           </div>
-          {gameplay.playerState === null && (
-            <p className="panel-note">Waiting for round snapshot.</p>
+          {phase !== "lobby" && gameplay.playerState === null && (
+            <p className="panel-note" role="status">Waiting for the playfield.</p>
           )}
         </section>
 
         <aside className="room-sidebar">
+          {result && (
+            <section className="panel result-panel" data-result={outcome} aria-labelledby="result-heading">
+              <h2 id="result-heading">Game Result</h2>
+              <p className="result-copy" role="status">
+                {result.mode === "solo" ? "Solo round finished." : outcome === "winner" ? `Winner: ${result.winner.name}` : `Eliminated. Winner: ${result.winner.name}`}
+              </p>
+            </section>
+          )}
           <section className="panel" aria-labelledby="room-info-heading">
             <h2 id="room-info-heading">Room Info</h2>
             <dl className="info-list">
@@ -105,10 +121,6 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart, on
               {roundRuleset && roundRuleset !== "classic" && gameplay.playerState?.score !== undefined && (
                 <div className="info-row score-row"><dt>Score</dt><dd key={gameplay.playerState.score}>{gameplay.playerState.score}</dd></div>
               )}
-              <div className="info-row">
-                <dt>Round ID</dt>
-                <dd>{gameplay.roundId ?? "None"}</dd>
-              </div>
             </dl>
           </section>
 
@@ -131,7 +143,7 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart, on
             )}
           </section>
 
-          <section className="panel" aria-labelledby="host-controls-heading">
+          <section className="panel host-panel" aria-labelledby="host-controls-heading">
             <h2 id="host-controls-heading">Host Controls</h2>
             <p className="panel-note">
               {isHost
@@ -151,10 +163,10 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart, on
                   <option value="invisible">Invisible</option>
                 </select>
               </label>
-              <button type="button" onClick={onStart} disabled={!canStart}>
+              <button type="button" className="primary-button" onClick={onStart} disabled={!canStart}>
                 {pending === "start" ? "Starting…" : "Start Game"}
               </button>
-              <button type="button" onClick={onRestart} disabled={!canRestart}>
+              <button type="button" className="primary-button" onClick={onRestart} disabled={!canRestart}>
                 {pending === "restart" ? "Restarting…" : "Restart Game"}
               </button>
             </div>
@@ -164,43 +176,29 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart, on
             <h2 id="controls-heading">Keyboard Controls</h2>
             <dl className="info-list">
               <div className="info-row">
-                <dt>← / →</dt>
+                <dt><kbd>←</kbd> <kbd>→</kbd></dt>
                 <dd>Move left / right</dd>
               </div>
               <div className="info-row">
-                <dt>↑</dt>
+                <dt><kbd>↑</kbd></dt>
                 <dd>Rotate clockwise</dd>
               </div>
               <div className="info-row">
-                <dt>↓</dt>
+                <dt><kbd>↓</kbd></dt>
                 <dd>Soft drop</dd>
               </div>
               <div className="info-row">
-                <dt>Space</dt>
+                <dt><kbd>Space</kbd></dt>
                 <dd>Hard drop</dd>
               </div>
             </dl>
           </section>
 
-          <section className="panel" aria-labelledby="spectra-heading">
+          <section className="panel spectra-panel" aria-labelledby="spectra-heading">
             <h2 id="spectra-heading">Opponent Spectra</h2>
             <Spectrum opponents={gameplay.opponents} mode={gameplay.room?.mode ?? null} />
           </section>
 
-          <section className="panel result-panel" data-result={gameplay.result ? gameplay.result.mode === "solo" ? "solo" : gameplay.result.winner.id === gameplay.player?.id ? "winner" : "eliminated" : undefined} aria-labelledby="result-heading">
-            <h2 id="result-heading">Game Result</h2>
-            {gameplay.result ? (
-              <p className="panel-note">
-                {gameplay.result.mode === "solo"
-                  ? "Solo round finished."
-                  : gameplay.result.winner.id === gameplay.player?.id
-                    ? `Winner: ${gameplay.result.winner.name}`
-                    : `Eliminated. Winner: ${gameplay.result.winner.name}`}
-              </p>
-            ) : (
-              <p className="panel-note">No round result yet.</p>
-            )}
-          </section>
         </aside>
       </main>
     </div>
