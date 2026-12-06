@@ -99,7 +99,7 @@ export class Game {
       participants: [...this.#players.keys()],
       pieceAt: createPieceSequence(this.#random),
     };
-    for (const participant of this.#players.values()) participant.reset(round.id, round.pieceAt);
+    for (const participant of this.#players.values()) participant.reset(round.id, round.pieceAt, round.ruleset);
     this.#round = round;
     this.#timer = setInterval(() => this.#tick(round), GRAVITY_MS[round.ruleset]);
     return { ok: true, roundId: round.id };

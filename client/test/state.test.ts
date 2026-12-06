@@ -72,6 +72,20 @@ describe("clientReducer", () => {
     expect(disconnected.gameplay.player).toBeNull();
   });
 
+  it("rejects previous-round and other-player scores after a restart", () => {
+    let state = clientReducer(initialClientState, {
+      type: "room:joined", player: { id: "p1", name: "Ada" }, room: runningRoom, result: null,
+    });
+    state = clientReducer(state, { type: "player:updated", state: { ...playerSnapshot, score: 800 } });
+    expect(state.gameplay.playerState?.score).toBe(800);
+    state = clientReducer(state, { type: "room:updated", room: { ...runningRoom, roundId: "round-2" } });
+    expect(state.gameplay.playerState).toBeNull();
+    state = clientReducer(state, { type: "player:updated", state: { ...playerSnapshot, roundId: "round-2", score: 0 } });
+    expect(state.gameplay.playerState?.score).toBe(0);
+    expect(clientReducer(state, { type: "player:updated", state: { ...playerSnapshot, score: 800 } })).toBe(state);
+    expect(clientReducer(state, { type: "player:updated", state: { ...playerSnapshot, roundId: "round-2", playerId: "p2", score: 300 } })).toBe(state);
+  });
+
   it("updates round-scoped state and ignores stale round messages", () => {
     let state = clientReducer(initialClientState, {
       type: "room:joined",

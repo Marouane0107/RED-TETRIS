@@ -46,6 +46,7 @@ export interface PlayerGameState {
   readonly board: Board;
   readonly activePiece: ActivePiece | null;
   readonly pieceIndex: number;
+  readonly score?: number;
   readonly status: Exclude<PlayerSummary["status"], "waiting">;
 }
 
