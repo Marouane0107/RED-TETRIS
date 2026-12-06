@@ -31,7 +31,7 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart, on
   const selectedRuleset = phase === "running" ? roundRuleset ?? "classic" : gameplay.room?.nextRuleset ?? "classic";
 
   return (
-    <div className="room-shell">
+    <div className="room-shell" data-ruleset={roundRuleset ?? selectedRuleset}>
       <header className="room-header">
         <div className="brand-group">
           <Link to="/" className="brand-link">
@@ -103,7 +103,7 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart, on
               </div>
               {roundRuleset && <div className="info-row"><dt>Round Ruleset</dt><dd>{rulesetLabels[roundRuleset]}</dd></div>}
               {roundRuleset && roundRuleset !== "classic" && gameplay.playerState?.score !== undefined && (
-                <div className="info-row"><dt>Score</dt><dd>{gameplay.playerState.score}</dd></div>
+                <div className="info-row score-row"><dt>Score</dt><dd key={gameplay.playerState.score}>{gameplay.playerState.score}</dd></div>
               )}
               <div className="info-row">
                 <dt>Round ID</dt>
@@ -187,13 +187,15 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart, on
             <Spectrum opponents={gameplay.opponents} mode={gameplay.room?.mode ?? null} />
           </section>
 
-          <section className="panel" aria-labelledby="result-heading">
+          <section className="panel result-panel" data-result={gameplay.result ? gameplay.result.mode === "solo" ? "solo" : gameplay.result.winner.id === gameplay.player?.id ? "winner" : "eliminated" : undefined} aria-labelledby="result-heading">
             <h2 id="result-heading">Game Result</h2>
             {gameplay.result ? (
               <p className="panel-note">
                 {gameplay.result.mode === "solo"
                   ? "Solo round finished."
-                  : `Winner: ${gameplay.result.winner.name}`}
+                  : gameplay.result.winner.id === gameplay.player?.id
+                    ? `Winner: ${gameplay.result.winner.name}`
+                    : `Eliminated. Winner: ${gameplay.result.winner.name}`}
               </p>
             ) : (
               <p className="panel-note">No round result yet.</p>
