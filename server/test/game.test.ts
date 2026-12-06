@@ -1,4 +1,4 @@
-import { TETRIMINOS, type Board, type GameResult, type PlayerAction, type PlayerGameState } from "@red-tetris/shared";
+import { TETRIMINOS, type Board, type GameResult, type PlayerAction, type PlayerGameState, type Ruleset } from "@red-tetris/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as engine from "../src/engine/index.ts";
 import { Game } from "../src/game.ts";
@@ -165,7 +165,7 @@ describe("Game", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  function multiplayer(boards: readonly Board[]) {
+  function multiplayer(boards: readonly Board[], ruleset: Ruleset = "classic", room = "multi") {
     const createGame = engine.createGame;
     const seeded = vi.spyOn(engine, "createGame");
     for (const board of boards) seeded.mockImplementationOnce(() => ({ ...createGame(), board }));
@@ -173,9 +173,10 @@ describe("Game", () => {
     const states = new Map<string, PlayerGameState>();
     const result = vi.fn();
     const spectra = vi.fn();
-    const game = new Game("multi", { room: vi.fn(), player: (state) => states.set(state.playerId, state), spectra, result }, () => 0.99);
+    const game = new Game(room, { room: vi.fn(), player: (state) => states.set(state.playerId, state), spectra, result }, () => 0.99);
     const members = ["first", "second", "third"].slice(0, boards.length);
     for (const id of members) game.join(id, id);
+    if (ruleset !== "classic") expect(game.selectRuleset("first", ruleset)).toEqual({ ok: true });
     const start = game.begin("first", "lobby");
     if (!start.ok) throw new Error(start.error.message);
     const { roundId } = start;
@@ -192,6 +193,46 @@ describe("Game", () => {
     return engine.createBoard().map((line, row) => row < 20 - count ? line : line.map((_, column) => column === 5 ? 0 : "J"));
   }
 
+  it.each([[0, 0], [1, 100], [2, 300], [3, 500], [4, 800]])("awards %i cleared lines exactly once (%i points)", (lines, points) => {
+    const seeded = vi.spyOn(engine, "createGame").mockReturnValueOnce({ ...engine.createGame(), board: clearFixture(lines) });
+    const player = new Player("host", "Ada", "score");
+    const pieceAt = createPieceSequence(() => 0.99);
+    player.reset("round", pieceAt, "speed");
+    seeded.mockRestore();
+    expect(player.snapshot()?.score).toBe(0);
+    player.act("rotate");
+    player.act("softDrop");
+    player.act("hardDrop");
+    player.act("hardDrop");
+    expect(player.snapshot()?.score).toBe(0);
+    expect(player.tick(pieceAt)).toBe(Math.max(0, lines - 1));
+    expect(player.snapshot()?.score).toBe(points);
+    player.tick(pieceAt);
+    player.penalize(1);
+    expect(player.snapshot()?.score).toBe(points);
+  });
+
+  it("preserves a terminal clear's points without choosing the higher scorer as winner and resets on restart", () => {
+    vi.useFakeTimers();
+    const terminalBoard = clearFixture(1).map((line, row) => row === 0 ? line.map((cell, column) => column === 3 ? "T" as const : cell) : line);
+    const { game, states, result, roundId, act } = multiplayer([terminalBoard, engine.createBoard()], "invisible");
+    const isolated = multiplayer([engine.createBoard(), engine.createBoard()], "speed", "other");
+    act("first", "rotate", "hardDrop");
+    vi.advanceTimersByTime(500);
+    expect(states.get("first")).toMatchObject({ status: "eliminated", score: 100, activePiece: null });
+    expect(states.get("second")).toMatchObject({ status: "won", score: 0 });
+    expect(result).toHaveBeenCalledExactlyOnceWith(["first", "second"], {
+      mode: "multiplayer", roundId, winner: { id: "second", name: "second" },
+    });
+    expect([...isolated.states.values()].map(({ score }) => score)).toEqual([0, 0]);
+    expect(isolated.result).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(500);
+    expect(states.get("first")?.score).toBe(100);
+    expect(game.begin("first", "finished")).toMatchObject({ ok: true });
+    game.publishPlayers();
+    expect([...states.values()].map(({ score }) => score)).toEqual([0, 0]);
+  });
+
   it.each([1, 2, 3, 4])("fans out the penalty for a %i-line clear exactly once, without penalizing the source", (count) => {
     vi.useFakeTimers();
     const { game, states, spectra, result, act } = multiplayer([clearFixture(count), engine.createBoard(), engine.createBoard()]);
@@ -202,6 +243,7 @@ describe("Game", () => {
 
     const penalties = (id: string) => states.get(id)?.board.filter((row) => row.every((cell) => cell === "penalty"));
     expect(penalties("first")).toHaveLength(0);
+    expect(states.get("first")).not.toHaveProperty("score");
     expect(states.get("first")?.board.flat().filter((cell) => cell !== 0)).toHaveLength(4 - count);
     for (const id of ["second", "third"]) expect(penalties(id)).toHaveLength(count - 1);
     expect(states.get("second")).toMatchObject({ pieceIndex: 0, activePiece: { row: 5 - count } });

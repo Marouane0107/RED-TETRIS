@@ -102,6 +102,9 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart, on
                 <dd>{mode ?? "—"}</dd>
               </div>
               {roundRuleset && <div className="info-row"><dt>Round Ruleset</dt><dd>{rulesetLabels[roundRuleset]}</dd></div>}
+              {roundRuleset && roundRuleset !== "classic" && gameplay.playerState?.score !== undefined && (
+                <div className="info-row"><dt>Score</dt><dd>{gameplay.playerState.score}</dd></div>
+              )}
               <div className="info-row">
                 <dt>Round ID</dt>
                 <dd>{gameplay.roundId ?? "None"}</dd>

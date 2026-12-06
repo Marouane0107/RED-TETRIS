@@ -133,4 +133,6 @@ Open `/practice/Ada` and `/practice/Grace` in separate tabs, then start from the
 
 Classic is the default. The host can choose Speed for faster gravity or Invisible to hide falling pieces. The choice applies to the next round; it cannot change during play.
 
+Speed and Invisible award 100, 300, 500, or 800 points for clearing one through four lines in a single lock. The server awards points before attempting the next spawn, so a clear still counts if that spawn causes top-out. Points are sent only in the player's private snapshot as `score`, reset each round, and never decide the winner. Classic has no score.
+
 Marouane owns the server and engine, Oussama owns the React client, and both maintain the shared contracts. Unit and integration tests live in each workspace's `test` directory.

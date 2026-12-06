@@ -87,6 +87,21 @@ const pendingStart = makeState({
 });
 
 describe("GameLayout", () => {
+  it("renders zero and earned scores from private snapshots only in bonus rounds", () => {
+    const room = finishedHost.gameplay.room!;
+    if (room.phase === "lobby") throw new Error("Expected a round");
+    for (const ruleset of ["classic", "speed", "invisible"] as const) {
+      for (const score of [0, 300]) {
+        const html = renderLayout({ ...finishedHost, gameplay: { ...finishedHost.gameplay,
+          room: { ...room, ruleset },
+          playerState: { roundId: room.roundId, playerId: "p1", board: [], activePiece: null, pieceIndex: 1, status: "won", score },
+        } });
+        if (ruleset === "classic") expect(html).not.toContain("<dt>Score</dt>");
+        else expect(html).toContain(`<dt>Score</dt><dd>${score}</dd>`);
+      }
+    }
+  });
+
   it("defaults to Classic and restricts selection to the connected host between rounds", () => {
     expect(renderLayout(lobbyHost)).toMatch(/<select><option value="classic" selected="">Classic/);
     expect(renderLayout(initialClientState)).toMatch(/<select disabled="">/);
