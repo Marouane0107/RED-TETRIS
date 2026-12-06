@@ -53,7 +53,21 @@
       "Bash(xargs -I{} sh -c 'echo {}')",
       "Bash(cd *)",
       "Bash(node --input-type=module -e ' *)",
-      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" --max-time 2 http://localhost:3100/)"
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" --max-time 2 http://localhost:3100/)",
+      "Bash(npm --version)",
+      "Bash(bash -lc 'source ~/.nvm/nvm.sh 2>/dev/null && nvm ls')",
+      "Bash(node -e \"console.log\\(require\\('./node_modules/socket.io-client/package.json'\\).version\\)\")",
+      "Read(//usr/bin/**)",
+      "Bash(find / -maxdepth 4 -name 'node' -type f)",
+      "Bash(/usr/local/bin/nodejs --version)",
+      "Bash(node -e \"console.log\\(require\\('./node_modules/undici/package.json'\\).version\\)\")",
+      "Bash(node -e \"const z=require\\('zlib'\\); console.log\\('createZstdDecompress:', typeof z.createZstdDecompress, 'createZstdCompress:', typeof z.createZstdCompress\\)\")",
+      "Bash(timeout 20 npx --yes node@22 --version)",
+      "Bash(npx vitest *)",
+      "Bash(npm audit *)",
+      "Bash(kill 1583)",
+      "Read(//opt/**)",
+      "Bash(/opt/node22/bin/node --version)"
     ]
   }
 }
