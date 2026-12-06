@@ -8,15 +8,21 @@ services:
       - "5173:5173"   # Vite dev server
     environment:
       - PORT=3000
+      - SCORES_DIR=/data/scores
     volumes:
       # Live reload: mount the source tree, but keep the image's own
       # node_modules (anonymous volume) so a host install of node_modules —
       # e.g. built under an old Node — can never shadow the container's.
       - .:/app
       - /app/node_modules
+      - scores:/data/scores
 
     # Dev mode (the default CMD in the Dockerfile):
     #   docker compose up --build
     #   open http://localhost:5173/practice/Ada
 
     # For a production build without development mounts, see README.md.
+
+volumes:
+  scores:
+    name: red-tetris-scores

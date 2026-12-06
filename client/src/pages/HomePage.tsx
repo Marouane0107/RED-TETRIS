@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
+import { Leaderboard } from "../components/Leaderboard";
 import { validateEntryForm } from "../routing/roomRoute";
 
 export function HomePage() {
@@ -65,6 +66,7 @@ export function HomePage() {
           </button>
         </form>
       </section>
+      <Leaderboard />
     </main>
   );
 }
