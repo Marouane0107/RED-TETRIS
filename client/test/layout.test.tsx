@@ -119,14 +119,16 @@ describe("GameLayout", () => {
     const html = renderLayout(initialClientState);
 
     expect(html).toContain("Red Tetris");
-    expect(html).toContain("Socket.IO: Connecting");
+    expect(html).toContain("Connecting to the arena");
     expect(html).toContain("Playfield");
     expect(html).toContain("Room Info");
     expect(html).toContain("Members");
     expect(html).toContain("Host Controls");
     expect(html).toContain("Keyboard Controls");
     expect(html).toContain("Opponent Spectra");
-    expect(html).toContain("Game Result");
+    expect(html).toContain("Joining the arena");
+    expect(html).not.toContain("Game Result");
+    expect(html).not.toContain("Round ID");
   });
 
   it("renders the keyboard controls reference", () => {
@@ -157,6 +159,7 @@ describe("GameLayout", () => {
     const html = renderLayout(finishedHost);
 
     expect(html).toContain("You are the room host.");
+    expect(html).toContain("Game Result");
     expect(html).toContain("Winner: Ada");
     expect(html).not.toMatch(/<(canvas|svg|table)\b/i);
   });

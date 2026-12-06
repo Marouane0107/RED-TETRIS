@@ -23,7 +23,7 @@ export function HomePage() {
   return (
     <main className="entry-shell">
       <section className="entry-card" aria-labelledby="entry-heading">
-        <p className="eyebrow">The competitive block game</p>
+        <p className="eyebrow entry-kicker"><span className="arcade-mark" aria-hidden="true" />The competitive block game</p>
         <h1 id="entry-heading">Red Tetris</h1>
         <p className="entry-subtitle">Find your rhythm. Clear your lines. Own the board.</p>
 
@@ -71,9 +71,9 @@ export function HomePage() {
         <p className="eyebrow">Choose your challenge</p>
         <h2 id="rulesets-heading">Three ways to play</h2>
         <div className="ruleset-list">
-          <div className="ruleset-item" data-ruleset="classic"><strong>Classic</strong><span>The original pace.</span></div>
-          <div className="ruleset-item" data-ruleset="speed"><strong>Speed</strong><span>Faster gravity. Score your clears.</span></div>
-          <div className="ruleset-item" data-ruleset="invisible"><strong>Invisible</strong><span>Falling pieces hidden. Trust your timing.</span></div>
+          <div className="ruleset-item" data-ruleset="classic"><strong>Classic <small>Standard</small></strong><span>The original pace.</span></div>
+          <div className="ruleset-item" data-ruleset="speed"><strong>Speed <small>Bonus</small></strong><span>Faster gravity. Score your clears.</span></div>
+          <div className="ruleset-item" data-ruleset="invisible"><strong>Invisible <small>Bonus</small></strong><span>Falling pieces hidden. Trust your timing.</span></div>
         </div>
       </section>
       <Leaderboard />

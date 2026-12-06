@@ -6,16 +6,16 @@ interface ConnectionStatusProps {
 }
 
 const LABELS: Record<ConnectionState, string> = {
-  connecting: "Connecting",
-  connected: "Connected",
-  disconnected: "Disconnected",
+  connecting: "Connecting to the arena",
+  connected: "Online",
+  disconnected: "Offline",
 };
 
 export function ConnectionStatus({ status, error }: ConnectionStatusProps) {
   return (
     <div className={`connection-status status-${status}`} role="status" aria-live="polite">
       <span className="status-dot" aria-hidden="true" />
-      <span>Socket.IO: {LABELS[status]}</span>
+      <span>{LABELS[status]}</span>
       {error && status === "disconnected" && <span className="status-detail">({error})</span>}
     </div>
   );
