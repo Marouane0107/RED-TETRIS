@@ -42,6 +42,16 @@ docker run --rm -p 3000:3000 red-tetris sh -c 'npm run build && exec npm start'
 
 Open `http://localhost:3000/practice/Ada` for solo play, or open `/practice/Grace` in a second tab before starting to play multiplayer. Docker installs from the lockfile and builds inside the container; no host Node.js, `node_modules`, or build output is required. If port 3000 is busy, use `-p 3001:3000` and open port 3001 instead.
 
+To keep scores across production container recreation, build as above and run:
+
+```sh
+docker run --rm --init -p 3000:3000 -e SCORES_DIR=/data/scores \
+	--mount type=volume,source=red-tetris-scores,target=/data/scores \
+	red-tetris sh -c 'npm run build && exec node server/dist/index.js'
+```
+
+Compose uses the same named volume. Run only one server per score directory and stop it gracefully before recreating the container. Removing the volume deletes the scores.
+
 ## Subject requirements and decisions
 
 **Required by v5.2:** JavaScript or TypeScript throughout; a modern browser SPA with functional code (no `this` except custom Error subclasses); pure board/piece logic; Node.js with Socket.IO, server-side `Player`, `Piece`, and `Game` classes, and HTTP serving the built SPA. Use Grid or Flexbox, never tables, Canvas, SVG, or DOM manipulation libraries. Support solo and multiple concurrent rooms, shared piece order and spawn coordinates, constant gravity, deferred locking, opponent names and spectra, penalties, host start/restart and transfer, no late joins, and last-survivor wins. No scoring or bonuses. Meet the four unit-test coverage thresholds above.
@@ -134,5 +144,9 @@ Open `/practice/Ada` and `/practice/Grace` in separate tabs, then start from the
 Classic is the default. The host can choose Speed for faster gravity or Invisible to hide falling pieces. The choice applies to the next round; it cannot change during play.
 
 Speed and Invisible award 100, 300, 500, or 800 points for clearing one through four lines in a single lock. The server awards points before attempting the next spawn, so a clear still counts if that spawn causes top-out. Points are sent only in the player's private snapshot as `score`, reset each round, and never decide the winner. Classic has no score.
+
+Completed bonus rounds record positive scores for players still in the room, including eliminated players. Forfeited players and abandoned rounds are not recorded. `SCORES_DIR` defaults to `.scores/` at the repository root. The server keeps the top 50 per ruleset and format, sorted by descending score, then earliest finish, with round/player IDs breaking ties. Corrupt data is never automatically overwritten. Names are display labels, not verified identities.
+
+`GET /api/bonus/leaderboard?ruleset=speed&mode=solo` returns `{ ruleset, mode, entries }`, where entries contain `playerName`, `score`, `roundId`, and `finishedAt`. Use `speed` or `invisible` for `ruleset` and `solo` or `multiplayer` for `mode`. Invalid filters return `400`; unavailable storage returns `503`. No score submission API is exposed.
 
 Marouane owns the server and engine, Oussama owns the React client, and both maintain the shared contracts. Unit and integration tests live in each workspace's `test` directory.

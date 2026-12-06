@@ -1,9 +1,13 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { TETRIMINOS, type Board, type GameResult, type PlayerAction, type PlayerGameState, type Ruleset } from "@red-tetris/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as engine from "../src/engine/index.ts";
 import { Game } from "../src/game.ts";
 import { createPieceSequence, Piece } from "../src/piece.ts";
 import { Player } from "../src/player.ts";
+import { ScoreStore, type RecordedScore } from "../src/scores.ts";
 
 describe("round piece distribution", () => {
   it("uses the engine's immutable spawn data", () => {
@@ -165,7 +169,7 @@ describe("Game", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  function multiplayer(boards: readonly Board[], ruleset: Ruleset = "classic", room = "multi") {
+  function multiplayer(boards: readonly Board[], ruleset: Ruleset = "classic", room = "multi", record?: (entries: readonly RecordedScore[]) => void) {
     const createGame = engine.createGame;
     const seeded = vi.spyOn(engine, "createGame");
     for (const board of boards) seeded.mockImplementationOnce(() => ({ ...createGame(), board }));
@@ -173,7 +177,8 @@ describe("Game", () => {
     const states = new Map<string, PlayerGameState>();
     const result = vi.fn();
     const spectra = vi.fn();
-    const game = new Game(room, { room: vi.fn(), player: (state) => states.set(state.playerId, state), spectra, result }, () => 0.99);
+    const scores = vi.fn(record);
+    const game = new Game(room, { room: vi.fn(), player: (state) => states.set(state.playerId, state), spectra, result, scores }, () => 0.99);
     const members = ["first", "second", "third"].slice(0, boards.length);
     for (const id of members) game.join(id, id);
     if (ruleset !== "classic") expect(game.selectRuleset("first", ruleset)).toEqual({ ok: true });
@@ -186,7 +191,7 @@ describe("Game", () => {
     const act = (id: string, ...actions: PlayerAction[]) => {
       for (const action of actions) expect(game.act(id, { roundId, action })).toEqual({ ok: true });
     };
-    return { game, states, result, spectra, roundId, act };
+    return { game, states, result, spectra, roundId, act, scores };
   }
 
   function clearFixture(count: number): Board {
@@ -215,7 +220,7 @@ describe("Game", () => {
   it("preserves a terminal clear's points without choosing the higher scorer as winner and resets on restart", () => {
     vi.useFakeTimers();
     const terminalBoard = clearFixture(1).map((line, row) => row === 0 ? line.map((cell, column) => column === 3 ? "T" as const : cell) : line);
-    const { game, states, result, roundId, act } = multiplayer([terminalBoard, engine.createBoard()], "invisible");
+    const { game, states, result, roundId, act, scores } = multiplayer([terminalBoard, engine.createBoard()], "invisible");
     const isolated = multiplayer([engine.createBoard(), engine.createBoard()], "speed", "other");
     act("first", "rotate", "hardDrop");
     vi.advanceTimersByTime(500);
@@ -228,9 +233,46 @@ describe("Game", () => {
     expect(isolated.result).not.toHaveBeenCalled();
     vi.advanceTimersByTime(500);
     expect(states.get("first")?.score).toBe(100);
+    expect(scores).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ playerId: "first", score: 100, roundId, ruleset: "invisible", mode: "multiplayer" })]);
     expect(game.begin("first", "finished")).toMatchObject({ ok: true });
     game.publishPlayers();
     expect([...states.values()].map(({ score }) => score)).toEqual([0, 0]);
+  });
+
+  it.each([["speed", 2], ["speed", 1], ["classic", 2]] as const)("does not record a departing scorer in %s with %i members", (ruleset, members) => {
+    vi.useFakeTimers();
+    const boards = members === 1 ? [clearFixture(1)] : [clearFixture(1), engine.createBoard()];
+    const { game, act, states, scores } = multiplayer(boards, ruleset);
+    act("first", "rotate", "hardDrop");
+    vi.advanceTimersByTime(500);
+    expect(states.get("first")?.score).toBe(ruleset === "classic" ? undefined : 100);
+    expect(scores).not.toHaveBeenCalled();
+    game.remove("first");
+    expect(scores).not.toHaveBeenCalled();
+  });
+
+  it("retains both scores when two rounds finish on the same tick", async () => {
+    vi.useFakeTimers();
+    const directory = await mkdtemp(join(tmpdir(), "red-tetris-concurrent-rounds-"));
+    const store = new ScoreStore(directory);
+    const writes: Promise<void>[] = [];
+    const record = (entries: readonly RecordedScore[]) => { writes.push(store.record(entries)); };
+    try {
+      const terminal = clearFixture(1).map((line, row) => row === 0 ? line.map((cell, column) => column === 3 ? "T" as const : cell) : line);
+      const first = multiplayer([terminal, engine.createBoard()], "speed", "first-room", record);
+      const second = multiplayer([terminal, engine.createBoard()], "speed", "second-room", record);
+      first.act("first", "rotate", "hardDrop");
+      second.act("first", "rotate", "hardDrop");
+      vi.advanceTimersByTime(250);
+      expect(writes).toHaveLength(2);
+      await Promise.all(writes);
+      const { entries } = await store.list("speed", "multiplayer");
+      expect(entries.map(({ score }) => score)).toEqual([100, 100]);
+      expect(entries.map(({ roundId }) => roundId).sort()).toEqual([first.roundId, second.roundId].sort());
+    } finally {
+      await store.flush();
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it.each([1, 2, 3, 4])("fans out the penalty for a %i-line clear exactly once, without penalizing the source", (count) => {

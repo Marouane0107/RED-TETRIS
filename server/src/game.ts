@@ -5,6 +5,7 @@ import type {
 import { getSpectrum } from "./engine/index.ts";
 import { createPieceSequence, type PieceAt } from "./piece.ts";
 import { Player } from "./player.ts";
+import type { RecordedScore } from "./scores.ts";
 
 const GRAVITY_MS = { classic: 500, speed: 250, invisible: 500 } as const satisfies Record<Ruleset, number>;
 
@@ -19,6 +20,7 @@ type RunningRound = {
 type Round = RunningRound | { readonly phase: "finished"; readonly result: GameResult; readonly ruleset: Ruleset };
 
 export interface GameOutput {
+  scores?: (entries: readonly RecordedScore[]) => void;
   room: (recipients: string[], state: RoomState) => void;
   player: (state: PlayerGameState) => void;
   spectra: (recipient: string, state: SpectrumState) => void;
@@ -241,6 +243,18 @@ export class Game {
   #end(round: RunningRound, result: GameResult): void {
     this.#stopGravity();
     this.#round = { phase: "finished", result, ruleset: round.ruleset };
+    const { id: roundId, ruleset, mode } = round;
+    if (ruleset === "classic" || !this.#output.scores) return;
+
+    const finishedAt = new Date().toISOString();
+    const entries = round.participants.flatMap((playerId) => {
+      const player = this.#players.get(playerId);
+      const score = player?.snapshot()?.score;
+      return player && score !== undefined && score > 0
+        ? [{ playerId, playerName: player.identity.name, score, roundId, ruleset, mode, finishedAt }]
+        : [];
+    });
+    if (entries.length) this.#output.scores(entries);
   }
 
   #finish(round: RunningRound, result: GameResult): void {

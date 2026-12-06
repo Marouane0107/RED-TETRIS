@@ -52,9 +52,10 @@ function receive(count: number, handle: (payload: unknown, ack: (reply: Reply) =
   };
 }
 
-export function registerRooms(io: GameServer, random = Math.random): void {
+export function registerRooms(io: GameServer, random = Math.random, scores?: GameOutput["scores"]): void {
   const rooms = new Map<string, Game>();
   const output: GameOutput = {
+    scores,
     room: (recipients, state) => io.to(recipients).emit("room:state", state),
     player: (state) => io.to(state.playerId).emit("player:state", state),
     spectra: (recipient, state) => io.to(recipient).emit("opponents:spectra", state),

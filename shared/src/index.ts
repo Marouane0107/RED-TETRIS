@@ -9,6 +9,20 @@ export type PlayerId = string;
 export type RoundId = string;
 export type RoomMode = "solo" | "multiplayer";
 export type Ruleset = "classic" | "speed" | "invisible";
+export type BonusRuleset = Exclude<Ruleset, "classic">;
+
+export interface LeaderboardEntry {
+  readonly playerName: string;
+  readonly score: number;
+  readonly roundId: RoundId;
+  readonly finishedAt: string;
+}
+
+export interface LeaderboardResponse {
+  readonly ruleset: BonusRuleset;
+  readonly mode: RoomMode;
+  readonly entries: readonly LeaderboardEntry[];
+}
 export type Tetrimino = (typeof TETRIMINOS)[number];
 export type Cell = 0 | Tetrimino | "penalty";
 export type Board = readonly (readonly Cell[])[];
