@@ -52,7 +52,8 @@
       "Read(//proc/**)",
       "Bash(xargs -I{} sh -c 'echo {}')",
       "Bash(cd *)",
-      "Bash(node --input-type=module -e ' *)"
+      "Bash(node --input-type=module -e ' *)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" --max-time 2 http://localhost:3100/)"
     ]
   }
 }
