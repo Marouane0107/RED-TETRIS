@@ -4,7 +4,7 @@
   "type": "module",
   "workspaces": ["client", "server", "shared"],
   "engines": {
-    "node": "^22.18.0 || ^24.0.0 || >=26.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "dev": "npm run build -w shared && concurrently --kill-others -n shared,server,client \"npm run dev -w shared\" \"npm run dev -w server\" \"npm run dev -w client\"",

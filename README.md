@@ -1,17 +1,17 @@
 # Red Tetris
 
-This project follows the 42/1337 Red Tetris subject, version 5.2. The server supports authoritative solo and multiplayer rounds over Socket.IO. The browser page in this branch still shows connectivity only; gameplay UI integration is separate.
+This project follows the 42/1337 Red Tetris subject, version 5.2. The React SPA plays authoritative solo and multiplayer rounds over Socket.IO.
 
 ## Run locally
 
-Use Node.js 22.18+ on the 22 LTS line and npm 10+. From the repository root:
+Use Node.js 22.22.2+ on the 22 LTS line (or 24.15+ on the 24 line, or 26+) and npm 10+. From the repository root:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173/practice/Ada`. Vite serves the SPA and proxies `/socket.io` (polling and WebSocket) to Node on port 3000. The page shows the route parameters and transport status only. For a free backend port, use `PORT=3001 npm run dev`; Vite reads the same `PORT`. To change the frontend port, use a separate `npm run dev -w client -- --port 5174` with the server and shared watchers running.
+Open `http://localhost:5173/practice/Ada`, then use **Start Game** to play solo. For multiplayer, join the same room as another player in a separate tab before starting. Vite proxies `/socket.io` to Node on port 3000. To use a different backend port, run `PORT=3001 npm run dev`.
 
 ```sh
 npm run build
@@ -111,22 +111,8 @@ After each elimination or forfeit, check for a survivor before the next transiti
 4. Use native Socket.IO `connect`, `connect_error` and `disconnect` lifecycle events. No separate leave or resume event: going to another room URL requires ending the previous connection. A server-observed disconnect removes membership and counts as a forfeit if playing. Transfer the host to the earliest remaining member, then recompute the result if needed. Delete empty rooms and cancel their timers. An empty room publishes no result.
 5. On reconnect, join using the current URL as a new participant. There is no session recovery or reserved name. The running-round rule still applies. While offline, do not emit/buffer player actions. Wait for a fresh join ack before sending further commands.
 
-## Connect the client
+## Play and test
 
-1. Run `npm run dev` from the root and open a fresh URL such as `/practice/Ada`. Use the same-origin Socket.IO connection (`io()`); Vite already proxies `/socket.io` to Node. Use `Socket<ServerToClientEvents, ClientToServerEvents>` for the client.
-2. Register `room:state`, `player:state`, `opponents:spectra`, and `game:result` listeners before connecting. On each `connect`, send `room:join` with decoded `{ room, playerName }` from the URL. Use `socket.timeout(2000).emitWithAck(...)` and handle `{ ok: false, error }` separately from transport timeouts. On success, initialize identity, room state, and the optional retained result from the ack.
-3. Enable start only in `lobby` and restart only in `finished`, when the local player is host. Send `game:start` or `game:restart` without a payload. Let `room:state` establish the current round ID and mode; reset the prior result, board, and spectra when the round ID changes.
-4. Render the private `player:state` snapshot for the current round and local ID. While connected, joined, and playing, emit `player:action` with the current `roundId` and `moveLeft`, `moveRight`, `rotate`, `softDrop`, or `hardDrop` for Left, Right, Up, Down, or Space. Do not simulate gravity, predict the board, or buffer offline inputs. `ACTION_BLOCKED` is a normal response at boundaries.
-5. Replace the opponent list with each matching `opponents:spectra` snapshot. Render names and column heights; do not use this event to infer the winner. On a matching `game:result`, render solo elimination or the multiplayer winner and keep the final board. On disconnect, disable commands and discard membership; rejoin after reconnect.
+Open `/practice/Ada` and `/practice/Grace` in separate tabs, then start from the first tab. For solo play, use a room with only one member. Use Left and Right to move, Up to rotate, Down to soft drop, and Space to hard drop. The current host can restart after the result appears.
 
-For a local multiplayer check, open `/practice/Ada` and `/practice/Grace` in separate tabs, then start from the first tab. A solo check uses a different room with only one member.
-
-## Ownership and next phase
-
-| Workspace | Owner and next task |
-| --- | --- |
-| `server/` | Marouane: pure engine, room handlers, and authoritative solo and multiplayer rounds. Server tests live under `server/test/`. |
-| `client/` | Oussama: integrate the Grid board, spectra, reducer, URL-driven join, keyboard handling, and typed socket adapter using the flow above. Own client and browser tests. |
-| `shared/` | Both developers: review and agree on contract changes before either side relies on them. |
-
-Next: integrate the gameplay UI and verify the full mandatory flow in browsers. Leave bonuses out.
+Marouane owns the server and engine, Oussama owns the React client, and both maintain the shared contracts. Unit and integration tests live in each workspace's `test` directory.
