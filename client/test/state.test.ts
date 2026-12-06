@@ -267,4 +267,8 @@ describe("canPlay", () => {
     expect(canPlay(playable({ playerState: { ...playerSnapshot, status: "won" } }))).toBe(false);
     expect(canPlay(playable({ playerState: { ...playerSnapshot, status: "playing" } }))).toBe(true);
   });
+
+  it("keeps Invisible keyboard input enabled without an active piece in the snapshot", () => {
+    expect(canPlay(playable({ playerState: { ...playerSnapshot, activePiece: null } }))).toBe(true);
+  });
 });

@@ -54,7 +54,7 @@ Open `http://localhost:3000/practice/Ada` for solo play, or open `/practice/Grac
 | --- | --- |
 | Coordinates | 10 columns by 20 rows. Zero-based `[row][column]`, origin at top left; row increases downward. Cells are `0`, a shape letter for a settled block, or `"penalty"`. Active piece is separate. |
 | Pieces | `I`, `J`, `L`, `O`, `S`, `T`, `Z`. Use the subject's illustrated spawn silhouettes in fixed 4x4 local masks; spawn each shape at mask origin `(column: 3, row: 0)`, rotation `0`. Up rotates clockwise through four quarter-turn indices. Use the half-cell pivot `(1.5, 1.5)` for `I`, a fixed `O`, and `(1, 1)` for the others. No kicks: reject rotations that collide or leave the field. |
-| Gravity and locking | Server ticks at a fixed 500 ms; advance one row when possible. First floor/pile contact arms locking for the next gravity tick. Successful horizontal moves or rotations that lift a piece clear it; grounded adjustments do not reset the deadline. Floor and pile use the same rule. |
+| Gravity and locking | Classic and Invisible tick every 500 ms; Speed ticks every 250 ms. Advance one row when possible. First floor/pile contact arms locking for the next gravity tick. Successful horizontal moves or rotations that lift a piece clear it; grounded adjustments do not reset the deadline. Floor and pile use the same rule. |
 | Input | Left/right move one column, up rotates, down soft-drops one row, and space hard-drops to the lowest legal row. A drop does not lock in the input handler; the same next-tick rule applies. |
 | Sequence | One server-generated round sequence, extended as needed with shuffled seven-piece bags. Each player starts at index `0` and advances independently on spawn. Pass sequence entries to pure engine functions rather than sampling randomness in them. |
 | Penalties | Clear only destructible full lines. When clearing $n$ lines, every other active player receives $\max(0,n-1)$ solid, indestructible bottom lines. Shift their stack and active piece up together; overflow above the board is a top-out. Apply on the server before the next transition. |
@@ -87,6 +87,7 @@ Import the contracts from `@red-tetris/shared`. `ClientToServerEvents` and `Serv
 | Event | Payload | Success acknowledgement |
 | --- | --- | --- |
 | `room:join` | `{ room, playerName }` | `{ ok: true, player: { id, name }, room: RoomState, result: GameResult \| null }` |
+| `room:ruleset` | `{ ruleset }`; host only in lobby or after a round | `{ ok: true }`, then an updated `room:state` |
 | `game:start` | None | `{ ok: true, roundId }` |
 | `game:restart` | None | `{ ok: true, roundId }` |
 | `player:action` | `{ roundId, action }`; action is `moveLeft`, `moveRight`, `rotate`, `softDrop` or `hardDrop` | `{ ok: true }` |
@@ -112,6 +113,8 @@ Reply exactly once per well-formed request with an ack callback, after validatio
 
 All messages are complete snapshots of their own payload, not deltas. After start/restart, `room:state` carries the new ID before any private snapshots; clients discard round-scoped messages for other IDs and clear old gameplay state on round change. `pieceIndex` is zero-based and advances after a successful spawn, not when the player drops a piece. The final snapshot has no active piece and retains the last successful index.
 
+`room:state` can carry `nextRuleset` for the next round and `ruleset` for the current or finished round. Missing fields mean Classic. The server freezes the ruleset at start or restart independently of solo/multiplayer mode. In Invisible, private snapshots omit falling-piece data (`activePiece: null`) even while the player is `playing`; the server still accepts actions and sends settled cells, penalties, and spectra normally.
+
 Start/restart freezes the connected membership in join order: one player means solo, two or more means multiplayer, and mode stays fixed even if players leave. A gravity tick processes living participants in join order. For each participant, resolve the engine tick and next spawn first. If the round is still running, apply that lock's outgoing penalties once, in join order, to each other living participant. Each recipient takes its penalty before any later turn; a recipient eliminated before its turn cannot lock or send a penalty. Penalty insertion itself never generates penalties.
 
 After each elimination or forfeit, check for a survivor before the next transition. In multiplayer the first transition leaving one survivor ends the round, so two pending same-tick knockouts cannot produce a draw. Socket disconnects are processed individually. An empty room is deleted without a result. A nonempty round sends final private snapshots, finished `room:state`, and final spectra before the single `game:result`; a winner's final private status is `won`. Intermediate states within a gravity tick are not broadcast. Spectra include connected round participants (including eliminated ones with frozen boards) but not waiting members who joined after the finish.
@@ -127,5 +130,7 @@ After each elimination or forfeit, check for a survivor before the next transiti
 ## Play and test
 
 Open `/practice/Ada` and `/practice/Grace` in separate tabs, then start from the first tab. For solo play, use a room with only one member. Use Left and Right to move, Up to rotate, Down to soft drop, and Space to hard drop. The current host can restart after the result appears.
+
+Classic is the default. The host can choose Speed for faster gravity or Invisible to hide falling pieces. The choice applies to the next round; it cannot change during play.
 
 Marouane owns the server and engine, Oussama owns the React client, and both maintain the shared contracts. Unit and integration tests live in each workspace's `test` directory.

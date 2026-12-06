@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import type { Ruleset } from "@red-tetris/shared";
 import type { ClientState } from "../state/gameReducer";
 import { Board } from "./Board";
 import { ConnectionStatus } from "./ConnectionStatus";
@@ -10,9 +11,12 @@ interface GameLayoutProps {
   readonly state: ClientState;
   readonly onStart: () => void;
   readonly onRestart: () => void;
+  readonly onSelectRuleset: (ruleset: Ruleset) => void;
 }
 
-export function GameLayout({ roomName, playerName, state, onStart, onRestart }: GameLayoutProps) {
+const rulesetLabels = { classic: "Classic", speed: "Speed", invisible: "Invisible" } as const satisfies Record<Ruleset, string>;
+
+export function GameLayout({ roomName, playerName, state, onStart, onRestart, onSelectRuleset }: GameLayoutProps) {
   const { gameplay, ui } = state;
   const phase = gameplay.room?.phase ?? "lobby";
   const mode = gameplay.room?.mode ?? null;
@@ -23,6 +27,8 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart }: 
   const pending = ui.pendingCommand;
   const canStart = admitted && isHost && phase === "lobby" && pending === null;
   const canRestart = admitted && isHost && phase === "finished" && pending === null;
+  const roundRuleset = gameplay.room && gameplay.room.phase !== "lobby" ? gameplay.room.ruleset ?? "classic" : null;
+  const selectedRuleset = phase === "running" ? roundRuleset ?? "classic" : gameplay.room?.nextRuleset ?? "classic";
 
   return (
     <div className="room-shell">
@@ -95,6 +101,7 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart }: 
                 <dt>Mode</dt>
                 <dd>{mode ?? "—"}</dd>
               </div>
+              {roundRuleset && <div className="info-row"><dt>Round Ruleset</dt><dd>{rulesetLabels[roundRuleset]}</dd></div>}
               <div className="info-row">
                 <dt>Round ID</dt>
                 <dd>{gameplay.roundId ?? "None"}</dd>
@@ -129,6 +136,18 @@ export function GameLayout({ roomName, playerName, state, onStart, onRestart }: 
                 : "Start and restart controls are reserved for the room host."}
             </p>
             <div className="controls-row">
+              <label>
+                Ruleset{" "}
+                <select
+                  value={selectedRuleset}
+                  disabled={ui.connectionStatus !== "connected" || !(canStart || canRestart)}
+                  onChange={(event) => onSelectRuleset(event.currentTarget.value as Ruleset)}
+                >
+                  <option value="classic">Classic</option>
+                  <option value="speed">Speed</option>
+                  <option value="invisible">Invisible</option>
+                </select>
+              </label>
               <button type="button" onClick={onStart} disabled={!canStart}>
                 {pending === "start" ? "Starting…" : "Start Game"}
               </button>

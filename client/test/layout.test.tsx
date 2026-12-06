@@ -36,6 +36,7 @@ function renderLayout(state: ClientState): string {
         roomName="practice"
         playerName="Ada"
         state={state}
+        onSelectRuleset={() => {}}
         onStart={() => {}}
         onRestart={() => {}}
       />
@@ -86,6 +87,19 @@ const pendingStart = makeState({
 });
 
 describe("GameLayout", () => {
+  it("defaults to Classic and restricts selection to the connected host between rounds", () => {
+    expect(renderLayout(lobbyHost)).toMatch(/<select><option value="classic" selected="">Classic/);
+    expect(renderLayout(initialClientState)).toMatch(/<select disabled="">/);
+    const guest = { ...lobbyHost, gameplay: { ...lobbyHost.gameplay, player: { id: "p2", name: "Grace" } } };
+    expect(renderLayout(guest)).toMatch(/<select disabled="">/);
+    const room = finishedHost.gameplay.room!;
+    if (room.phase === "lobby") throw new Error("Expected a round");
+    const running = { ...finishedHost, gameplay: { ...finishedHost.gameplay, room: { ...room, phase: "running", ruleset: "invisible" } as const } };
+    expect(renderLayout(running)).toMatch(/<select disabled="">.*<option value="invisible" selected="">Invisible/);
+    const finished = { ...finishedHost, gameplay: { ...finishedHost.gameplay, room: { ...room, ruleset: "invisible", nextRuleset: "speed" } as const } };
+    expect(renderLayout(finished)).toMatch(/<select>.*<option value="speed" selected="">Speed/);
+  });
+
   it("renders all foundation layout sections", () => {
     const html = renderLayout(initialClientState);
 

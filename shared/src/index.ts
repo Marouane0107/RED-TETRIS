@@ -8,6 +8,7 @@ export type RoomName = string;
 export type PlayerId = string;
 export type RoundId = string;
 export type RoomMode = "solo" | "multiplayer";
+export type Ruleset = "classic" | "speed" | "invisible";
 export type Tetrimino = (typeof TETRIMINOS)[number];
 export type Cell = 0 | Tetrimino | "penalty";
 export type Board = readonly (readonly Cell[])[];
@@ -33,9 +34,10 @@ export type RoomState = {
   readonly room: RoomName;
   readonly hostId: PlayerId;
   readonly players: readonly PlayerSummary[];
+  readonly nextRuleset?: Ruleset;
 } & (
   | { readonly phase: "lobby"; readonly roundId: null; readonly mode: null }
-  | { readonly phase: "running" | "finished"; readonly roundId: RoundId; readonly mode: RoomMode }
+  | { readonly phase: "running" | "finished"; readonly roundId: RoundId; readonly mode: RoomMode; readonly ruleset?: Ruleset }
 );
 
 export interface PlayerGameState {
@@ -102,6 +104,7 @@ export type Reply<Success extends object = object> =
 
 export interface ClientToServerEvents {
   "room:join": (request: JoinRoomRequest, ack: (reply: Reply<JoinRoomSuccess>) => void) => void;
+  "room:ruleset": (request: { readonly ruleset: Ruleset }, ack: (reply: Reply) => void) => void;
   "game:start": (ack: (reply: Reply<{ readonly roundId: RoundId }>) => void) => void;
   "game:restart": (ack: (reply: Reply<{ readonly roundId: RoundId }>) => void) => void;
   "player:action": (request: PlayerActionRequest, ack: (reply: Reply) => void) => void;
