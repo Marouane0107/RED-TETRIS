@@ -1,4 +1,5 @@
 import { createServer as createHttpServer } from "node:http";
+import type { Socket } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ClientToServerEvents, ServerToClientEvents } from "@red-tetris/shared";
@@ -37,6 +38,11 @@ export function createServer(staticDirectory = clientDist, random = Math.random,
   });
 
   const httpServer = createHttpServer(app);
+  const connections = new Set<Socket>();
+  httpServer.on("connection", (connection) => {
+    connections.add(connection);
+    connection.once("close", () => connections.delete(connection));
+  });
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
     serveClient: false,
   });
@@ -47,9 +53,14 @@ export function createServer(staticDirectory = clientDist, random = Math.random,
 
   function close(): Promise<void> {
     closing ??= Promise.resolve().then(async () => {
+      const deadline = setTimeout(() => {
+        for (const connection of connections) connection.destroy();
+      }, 1_000);
+      deadline.unref();
       try {
         await io.close();
       } finally {
+        clearTimeout(deadline);
         await scores?.flush();
       }
     });

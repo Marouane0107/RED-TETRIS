@@ -4,17 +4,17 @@ services:
     container_name: red-tetris
     init: true
     ports:
-      - "3000:3000"   # Socket.IO backend (and production HTTP via `npm start`)
-      - "5173:5173"   # Vite dev server
+      - "${RED_TETRIS_PORT:-3000}:3000"
+      - "${RED_TETRIS_VITE_PORT:-5173}:5173"
     environment:
       - PORT=3000
       - SCORES_DIR=/data/scores
     volumes:
-      # Live reload: mount the source tree, but keep the image's own
-      # node_modules (anonymous volume) so a host install of node_modules —
-      # e.g. built under an old Node — can never shadow the container's.
-      - .:/app
-      - /app/node_modules
+      # Live reload source without exposing host dependency or build paths.
+      - ./client/src:/app/client/src:ro
+      - ./client/index.html:/app/client/index.html:ro
+      - ./server/src:/app/server/src:ro
+      - ./shared/src:/app/shared/src:ro
       - scores:/data/scores
 
     # Dev mode (the default CMD in the Dockerfile):

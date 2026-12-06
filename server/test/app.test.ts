@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ClientToServerEvents, ServerToClientEvents } from "@red-tetris/shared";
@@ -73,6 +74,30 @@ describe("HTTP and Socket.IO foundation", () => {
       });
     } finally {
       socket.disconnect();
+    }
+  });
+
+  it("closes even if an HTTP response never finishes", async () => {
+    const instance = createServer();
+    instance.httpServer.removeAllListeners("request");
+    instance.httpServer.on("request", (_request, response) => response.write("pending"));
+    const listening = once(instance.httpServer, "listening");
+    instance.httpServer.listen(0, "127.0.0.1");
+    await listening;
+    const address = instance.httpServer.address();
+    if (!address || typeof address === "string") throw new Error("Expected a TCP server");
+
+    const request = get(`http://127.0.0.1:${address.port}/`);
+    try {
+      const [response] = await once(request, "response");
+      const disconnected = once(request, "close");
+      response.on("error", () => {});
+      await instance.close();
+      await disconnected;
+      expect(instance.httpServer.listening).toBe(false);
+    } finally {
+      request.destroy();
+      await instance.close();
     }
   });
 });
