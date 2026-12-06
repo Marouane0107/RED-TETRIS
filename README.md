@@ -29,6 +29,19 @@ npm run test:coverage
 
 Vitest tracks all JS/TS application source under `client/src`, `server/src`, and `shared/src`, including files no test imports. The HTML report is `coverage/index.html`. The coverage command enforces 70% statements, functions, and lines, and 50% branches globally. HTTP and Socket.IO integration tests run on an ephemeral port without a production build.
 
+## Run with Docker
+
+For development with live reload, run `docker compose up --build` and open `http://localhost:5173/practice/Ada`. Stop it with `docker compose down` before using port 3000 for production.
+
+For evaluation, build and serve the production SPA without mounting the checkout:
+
+```sh
+docker build --pull -t red-tetris .
+docker run --rm -p 3000:3000 red-tetris sh -c 'npm run build && exec npm start'
+```
+
+Open `http://localhost:3000/practice/Ada` for solo play, or open `/practice/Grace` in a second tab before starting to play multiplayer. Docker installs from the lockfile and builds inside the container; no host Node.js, `node_modules`, or build output is required. If port 3000 is busy, use `-p 3001:3000` and open port 3001 instead.
+
 ## Subject requirements and decisions
 
 **Required by v5.2:** JavaScript or TypeScript throughout; a modern browser SPA with functional code (no `this` except custom Error subclasses); pure board/piece logic; Node.js with Socket.IO, server-side `Player`, `Piece`, and `Game` classes, and HTTP serving the built SPA. Use Grid or Flexbox, never tables, Canvas, SVG, or DOM manipulation libraries. Support solo and multiple concurrent rooms, shared piece order and spawn coordinates, constant gravity, deferred locking, opponent names and spectra, penalties, host start/restart and transfer, no late joins, and last-survivor wins. No scoring or bonuses. Meet the four unit-test coverage thresholds above.
