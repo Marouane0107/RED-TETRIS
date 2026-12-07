@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx --version)",
+      "Bash(npm install *)",
+      "Bash(npm run *)",
+      "Bash(npx --yes playwright@1.49.1 install chromium)",
+      "Bash(command -v apt-get)",
+      "Bash(npx --yes playwright@1.49.1 install --with-deps chromium)",
+      "Bash(sed -i 's/hasText: \"Start Game\"/name: \"Start Game\", exact: true/' rt-browser.mjs)",
+      "Bash(node rt-browser.mjs)",
+      "Bash(pkill -f \"node server/dist/index.js\")",
+      "Bash(rm -f /workspace/RED-TETRIS/rt-probe.mjs /workspace/RED-TETRIS/rt-render.mjs /workspace/RED-TETRIS/rt-browser.mjs /workspace/RED-TETRIS/rt-multi.mjs /workspace/RED-TETRIS/rt-crop.mjs)",
+      "Bash(rm -rf /tmp/rt-scores /tmp/rt-server.log)",
+      "Bash(git checkout *)",
+      "Bash(grep -rniE \"getElementById|querySelector|document\\\\.|jquery|\\\\$\\\\\\(|appendChild|innerHTML|removeChild\" client/src)",
+      "Bash(npx --yes node@22 ./node_modules/.bin/vitest run --coverage)"
+    ]
+  }
+}
